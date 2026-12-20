@@ -11,16 +11,16 @@ import {
   type Reply,
   type SuppressionState,
 } from '@small-dot/protocol';
-import { type PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { type ChimePlayer, createWebAudioChimePlayer } from '../audio/chime';
 import type { DesktopBridge, PlacementContext } from '../bridge/tauriBridge';
-import {
-  type SnappedPosition,
-  restorePlacement,
-  snapToTopEdge,
-} from '../placement/topEdgePlacement';
+import { restorePlacement } from '../placement/topEdgePlacement';
+import { useDotDrag } from '../placement/useDotDrag';
 import { Card } from './Card';
 import { Dot } from './Dot';
+
+export const COLLAPSED_OVERLAY_SIZE = { width: 120, height: 32 } as const;
+export const EXPANDED_OVERLAY_SIZE = { width: 420, height: 380 } as const;
 
 interface SmallDotShellProps {
   bridge: DesktopBridge;
@@ -28,17 +28,16 @@ interface SmallDotShellProps {
   chimePlayer?: ChimePlayer;
 }
 
-interface DragSession {
-  pointerId: number;
-  startScreenX: number;
-  startScreenY: number;
-  startWindowX: number;
-  startWindowY: number;
-  moved: boolean;
-  latestSnapped: SnappedPosition | null;
+function mergeAlerts(incoming: readonly Alert[], existing: readonly Alert[]): Alert[] {
+  const byId = new Map<string, Alert>();
+  for (const alert of incoming) {
+    byId.set(alert.id, alert);
+  }
+  for (const alert of existing) {
+    byId.set(alert.id, alert);
+  }
+  return sortAlertsByPriority(Array.from(byId.values()));
 }
-
-const DRAG_THRESHOLD_PX = 3;
 
 export function SmallDotShell({
   bridge,
@@ -51,7 +50,6 @@ export function SmallDotShell({
   const [workingCount, setWorkingCount] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
   const [hotkeyBindings, setHotkeyBindings] = useState<HotkeyBindings>(DEFAULT_HOTKEY_BINDINGS);
   const [focusReplyRequest, setFocusReplyRequest] = useState(0);
   const [suppression, setSuppression] = useState<SuppressionState>(DEFAULT_SUPPRESSION_STATE);
@@ -63,9 +61,15 @@ export function SmallDotShell({
 
   const suppressionRef = useRef<SuppressionState>(DEFAULT_SUPPRESSION_STATE);
   const placementContextRef = useRef<PlacementContext | null>(null);
-  const dragSessionRef = useRef<DragSession | null>(null);
-  const suppressNextClickRef = useRef(false);
   const hotkeyActionHandlerRef = useRef<(action: HotkeyAction) => void>(() => {});
+
+  const {
+    isDragging,
+    handleDotPointerDown,
+    handleDotPointerMove,
+    finishDrag,
+    consumeSuppressedClick,
+  } = useDotDrag(bridge, placementContextRef);
 
   useEffect(() => {
     let mounted = true;
@@ -78,78 +82,42 @@ export function SmallDotShell({
       setSuppression(next);
     };
 
-    if (bridge.getQueueState) {
-      void bridge.getQueueState().then((initial) => {
-        if (!mounted) {
-          return;
+    void bridge.getQueueState().then((initial) => {
+      if (!mounted) {
+        return;
+      }
+      if (!receivedLiveSuppression && initial.suppression) {
+        applySuppression(initial.suppression);
+      }
+      if (initial.alerts.length > 0) {
+        setAlerts((prev) => mergeAlerts(initial.alerts, prev));
+        if (!receivedLiveAlert && initial.expanded && !suppressionRef.current.isSuppressed) {
+          setExpanded(true);
+          setCurrentIndex(0);
         }
-        if (!receivedLiveSuppression && initial.suppression) {
-          applySuppression(initial.suppression);
-        }
-        if (initial.alerts.length > 0) {
-          setAlerts((prev) => {
-            const byId = new Map<string, Alert>();
-            for (const alert of initial.alerts) {
-              byId.set(alert.id, alert);
-            }
-            for (const alert of prev) {
-              byId.set(alert.id, alert);
-            }
-            return sortAlertsByPriority(Array.from(byId.values()));
-          });
-          if (!receivedLiveAlert && initial.expanded && !suppressionRef.current.isSuppressed) {
-            setExpanded(true);
-            setCurrentIndex(0);
-          }
-        }
-        if (!receivedLiveStatus && initial.workingCount > 0) {
-          setWorkingCount(initial.workingCount);
-        }
-      });
-    } else {
-      void bridge.getActiveAlerts().then((initial) => {
-        if (mounted && initial.length > 0) {
-          setAlerts((prev) => {
-            const byId = new Map<string, Alert>();
-            for (const alert of initial) {
-              byId.set(alert.id, alert);
-            }
-            for (const alert of prev) {
-              byId.set(alert.id, alert);
-            }
-            return sortAlertsByPriority(Array.from(byId.values()));
-          });
-          if (!receivedLiveAlert && !suppressionRef.current.isSuppressed) {
-            setExpanded(true);
-            setCurrentIndex(0);
-          }
-        }
-      });
-    }
+      }
+      if (!receivedLiveStatus && initial.workingCount > 0) {
+        setWorkingCount(initial.workingCount);
+      }
+    });
 
-    if (bridge.getSuppressionState) {
-      void bridge.getSuppressionState().then((state) => {
-        if (mounted && !receivedLiveSuppression) {
-          applySuppression(state);
-        }
-      });
-    }
+    void bridge.getSuppressionState().then((state) => {
+      if (mounted && !receivedLiveSuppression) {
+        applySuppression(state);
+      }
+    });
 
-    if (bridge.getWorkingStatus) {
-      void bridge.getWorkingStatus().then((status) => {
-        if (mounted && !receivedLiveStatus && status.working) {
-          setWorkingCount(Math.max(1, status.workingSourceIds.length));
-        }
-      });
-    }
+    void bridge.getWorkingStatus().then((status) => {
+      if (mounted && !receivedLiveStatus && status.working) {
+        setWorkingCount(Math.max(1, status.workingSourceIds.length));
+      }
+    });
 
-    if (bridge.getHotkeyBindings) {
-      void bridge.getHotkeyBindings().then((bindings) => {
-        if (mounted) {
-          setHotkeyBindings(bindings);
-        }
-      });
-    }
+    void bridge.getHotkeyBindings().then((bindings) => {
+      if (mounted) {
+        setHotkeyBindings(bindings);
+      }
+    });
 
     void bridge.getPlacementContext().then((ctx) => {
       if (!mounted) {
@@ -180,9 +148,6 @@ export function SmallDotShell({
       if (!suppressionRef.current.isSuppressed) {
         setExpanded(true);
         setCurrentIndex(0);
-        if (!bridge.onChimeRequested && !suppressionRef.current.chimeMuted) {
-          chimePlayerRef.current.play(incoming.kind);
-        }
       }
     });
 
@@ -201,34 +166,34 @@ export function SmallDotShell({
       });
     });
 
-    const unsubExpanded = bridge.onCardExpanded?.(() => {
+    const unsubExpanded = bridge.onCardExpanded(() => {
       setCurrentIndex(0);
       setExpanded(true);
     });
 
-    const unsubCollapsed = bridge.onCardCollapsed?.(() => {
+    const unsubCollapsed = bridge.onCardCollapsed(() => {
       setExpanded(false);
     });
 
-    const unsubStatus = bridge.onDotStatusChanged?.((event) => {
+    const unsubStatus = bridge.onDotStatusChanged((event) => {
       receivedLiveStatus = true;
       setWorkingCount(event.workingCount);
     });
 
-    const unsubWorking = bridge.onWorkingStatusChanged?.((status) => {
+    const unsubWorking = bridge.onWorkingStatusChanged((status) => {
       receivedLiveStatus = true;
       setWorkingCount(status.working ? Math.max(1, status.workingSourceIds.length) : 0);
     });
 
-    const unsubHotkeyBindings = bridge.onHotkeyBindingsUpdated?.((bindings) => {
+    const unsubHotkeyBindings = bridge.onHotkeyBindingsUpdated((bindings) => {
       setHotkeyBindings(bindings);
     });
 
-    const unsubHotkeyTriggered = bridge.onHotkeyTriggered?.((action) => {
+    const unsubHotkeyTriggered = bridge.onHotkeyTriggered((action) => {
       hotkeyActionHandlerRef.current(action);
     });
 
-    const unsubSuppression = bridge.onSuppressionChanged?.((next) => {
+    const unsubSuppression = bridge.onSuppressionChanged((next) => {
       receivedLiveSuppression = true;
       const wasSuppressed = suppressionRef.current.isSuppressed;
       applySuppression(next);
@@ -237,7 +202,7 @@ export function SmallDotShell({
       }
     });
 
-    const unsubChime = bridge.onChimeRequested?.((kind) => {
+    const unsubChime = bridge.onChimeRequested((kind) => {
       if (!suppressionRef.current.isSuppressed && !suppressionRef.current.chimeMuted) {
         chimePlayerRef.current.play(kind);
       }
@@ -247,14 +212,14 @@ export function SmallDotShell({
       mounted = false;
       unsubCreated();
       unsubDismissed();
-      unsubExpanded?.();
-      unsubCollapsed?.();
-      unsubStatus?.();
-      unsubWorking?.();
-      unsubHotkeyBindings?.();
-      unsubHotkeyTriggered?.();
-      unsubSuppression?.();
-      unsubChime?.();
+      unsubExpanded();
+      unsubCollapsed();
+      unsubStatus();
+      unsubWorking();
+      unsubHotkeyBindings();
+      unsubHotkeyTriggered();
+      unsubSuppression();
+      unsubChime();
     };
   }, [bridge]);
 
@@ -267,7 +232,7 @@ export function SmallDotShell({
 
     const timer = setTimeout(() => {
       setExpanded(false);
-      void bridge.collapseCard?.();
+      void bridge.collapseCard();
     }, autoCollapseMs);
 
     return () => {
@@ -277,11 +242,17 @@ export function SmallDotShell({
 
   const clampedIndex = alerts.length === 0 ? 0 : Math.min(currentIndex, alerts.length - 1);
   const activeAlert = expanded ? (alerts[clampedIndex] ?? null) : null;
+  const isCardExpanded = Boolean(activeAlert);
   const activeChoiceCount = activeAlert?.choices?.slice(0, 4).length ?? 0;
 
   useEffect(() => {
-    void bridge.syncActiveCardHotkeys?.(Boolean(activeAlert), activeChoiceCount);
-  }, [bridge, activeAlert, activeChoiceCount]);
+    void bridge.syncActiveCardHotkeys(isCardExpanded, activeChoiceCount);
+  }, [bridge, isCardExpanded, activeChoiceCount]);
+
+  useEffect(() => {
+    const size = isCardExpanded ? EXPANDED_OVERLAY_SIZE : COLLAPSED_OVERLAY_SIZE;
+    void bridge.resizeOverlayWindow(size.width, size.height);
+  }, [bridge, isCardExpanded]);
 
   const dotStatus: DotStatus =
     alerts.length > 0 ? 'unread_alert' : workingCount > 0 ? 'working' : 'idle';
@@ -343,7 +314,7 @@ export function SmallDotShell({
     }
     setCurrentIndex(0);
     setExpanded(true);
-    void bridge.expandCard?.();
+    void bridge.expandCard();
   };
 
   const handleToggleMute = () => {
@@ -354,12 +325,10 @@ export function SmallDotShell({
     };
     suppressionRef.current = optimistic;
     setSuppression(optimistic);
-    if (bridge.setChimeMuted) {
-      void bridge.setChimeMuted(nextMuted).then((confirmed) => {
-        suppressionRef.current = confirmed;
-        setSuppression(confirmed);
-      });
-    }
+    void bridge.setChimeMuted(nextMuted).then((confirmed) => {
+      suppressionRef.current = confirmed;
+      setSuppression(confirmed);
+    });
   };
 
   hotkeyActionHandlerRef.current = (action: HotkeyAction) => {
@@ -393,7 +362,7 @@ export function SmallDotShell({
         if (!expanded) {
           setCurrentIndex(0);
           setExpanded(true);
-          void bridge.expandCard?.();
+          void bridge.expandCard();
         }
         void bridge.focusOverlayWindow();
         setFocusReplyRequest((count) => count + 1);
@@ -402,104 +371,8 @@ export function SmallDotShell({
     }
   };
 
-  const handleDotPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0) {
-      return;
-    }
-
-    const ctx = placementContextRef.current;
-    if (!ctx || ctx.monitors.length === 0) {
-      return;
-    }
-
-    if (typeof event.currentTarget.setPointerCapture === 'function') {
-      try {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      } catch {
-        // Ignore in synthetic test environments without active pointer capture support.
-      }
-    }
-
-    dragSessionRef.current = {
-      pointerId: event.pointerId,
-      startScreenX: event.screenX,
-      startScreenY: event.screenY,
-      startWindowX: ctx.windowX,
-      startWindowY: ctx.windowY,
-      moved: false,
-      latestSnapped: null,
-    };
-  };
-
-  const handleDotPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
-    const session = dragSessionRef.current;
-    const ctx = placementContextRef.current;
-    if (!session || !ctx || session.pointerId !== event.pointerId) {
-      return;
-    }
-
-    const dx = event.screenX - session.startScreenX;
-    const dy = event.screenY - session.startScreenY;
-
-    if (!session.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) {
-      return;
-    }
-
-    if (!session.moved) {
-      session.moved = true;
-      setIsDragging(true);
-    }
-
-    const nextWindowLeft = session.startWindowX + dx;
-    const nextCenterX = nextWindowLeft + ctx.windowWidth / 2;
-    const nextTargetY = session.startWindowY + dy;
-
-    const snapped = snapToTopEdge(
-      nextCenterX,
-      nextTargetY,
-      ctx.windowWidth,
-      ctx.monitors,
-    );
-    if (!snapped) {
-      return;
-    }
-
-    const prev = session.latestSnapped;
-    if (!prev || prev.x !== snapped.x || prev.y !== snapped.y) {
-      session.latestSnapped = snapped;
-      ctx.windowX = snapped.x;
-      ctx.windowY = snapped.y;
-      ctx.placement = snapped.placement;
-      void bridge.setWindowPosition(snapped.x, snapped.y);
-    }
-  };
-
-  const finishDrag = (event: PointerEvent<HTMLButtonElement>) => {
-    const session = dragSessionRef.current;
-    if (!session || session.pointerId !== event.pointerId) {
-      return;
-    }
-
-    if (typeof event.currentTarget.releasePointerCapture === 'function') {
-      try {
-        event.currentTarget.releasePointerCapture(event.pointerId);
-      } catch {
-        // Ignore if pointer capture was not active.
-      }
-    }
-
-    dragSessionRef.current = null;
-    setIsDragging(false);
-
-    if (session.moved && session.latestSnapped) {
-      suppressNextClickRef.current = true;
-      void bridge.saveDotPlacement(session.latestSnapped.placement);
-    }
-  };
-
   const handleDotClick = () => {
-    if (suppressNextClickRef.current) {
-      suppressNextClickRef.current = false;
+    if (consumeSuppressedClick()) {
       return;
     }
     handleExpandFromDot();

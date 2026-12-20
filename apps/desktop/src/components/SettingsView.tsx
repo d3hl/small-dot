@@ -47,43 +47,39 @@ export function SettingsView({ bridge }: SettingsViewProps) {
   useEffect(() => {
     let mounted = true;
 
-    if (bridge.getBridgeSettings) {
-      void bridge.getBridgeSettings().then((settings) => {
-        if (!mounted) {
-          return;
-        }
-        setSavedSettings(settings);
-        setBindHost(settings.bindHost);
-        setPortInput(String(settings.port));
-        setBearerToken(settings.bearerToken);
-        setAllowUnauthLocalhost(settings.allowUnauthenticatedLocalhost);
-      });
-    }
+    void bridge.getBridgeSettings().then((settings) => {
+      if (!mounted) {
+        return;
+      }
+      setSavedSettings(settings);
+      setBindHost(settings.bindHost);
+      setPortInput(String(settings.port));
+      setBearerToken(settings.bearerToken);
+      setAllowUnauthLocalhost(settings.allowUnauthenticatedLocalhost);
+    });
 
-    if (bridge.getHotkeyBindings) {
-      void bridge.getHotkeyBindings().then((bindings) => {
-        if (!mounted) {
-          return;
-        }
-        setSavedHotkeys(bindings);
-        setHotkeys(bindings);
-      });
-    }
+    void bridge.getHotkeyBindings().then((bindings) => {
+      if (!mounted) {
+        return;
+      }
+      setSavedHotkeys(bindings);
+      setHotkeys(bindings);
+    });
 
-    const unsubSettings = bridge.onBridgeSettingsUpdated?.((settings) => {
+    const unsubSettings = bridge.onBridgeSettingsUpdated((settings) => {
       setSavedSettings(settings);
       setBearerToken(settings.bearerToken);
     });
 
-    const unsubHotkeys = bridge.onHotkeyBindingsUpdated?.((bindings) => {
+    const unsubHotkeys = bridge.onHotkeyBindingsUpdated((bindings) => {
       setSavedHotkeys(bindings);
       setHotkeys(bindings);
     });
 
     return () => {
       mounted = false;
-      unsubSettings?.();
-      unsubHotkeys?.();
+      unsubSettings();
+      unsubHotkeys();
     };
   }, [bridge]);
 
@@ -137,7 +133,7 @@ export function SettingsView({ bridge }: SettingsViewProps) {
   const pairingWsUrl = `ws://${displayHost}:${displayPort}/ws`;
 
   const handleSaveBridgeSettings = async () => {
-    if (!bridge.updateBridgeSettings || !canSaveBridge) {
+    if (!canSaveBridge) {
       return;
     }
     setSavingBridge(true);
@@ -195,7 +191,7 @@ export function SettingsView({ bridge }: SettingsViewProps) {
   };
 
   const handleRotateToken = async () => {
-    if (!bridge.rotateBearerToken || rotatingToken) {
+    if (rotatingToken) {
       return;
     }
     setRotatingToken(true);
@@ -234,7 +230,7 @@ export function SettingsView({ bridge }: SettingsViewProps) {
   };
 
   const handleSaveHotkeys = async () => {
-    if (!bridge.updateHotkeyBindings || !canSaveHotkeys) {
+    if (!canSaveHotkeys) {
       return;
     }
     setSavingHotkeys(true);

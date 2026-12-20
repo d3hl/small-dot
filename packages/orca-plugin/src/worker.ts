@@ -320,6 +320,10 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
         await orca.host.call('terminal.focus', { terminalId: source.terminalId });
       } else if (source.workspaceId) {
         await orca.host.call('workspace.open', { workspaceId: source.workspaceId });
+      } else if (chatAdapter.onJump) {
+        await chatAdapter.onJump(source);
+      } else {
+        orca.log(`jump.request: no terminalId or workspaceId for ${source.id}`);
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

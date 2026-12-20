@@ -1,7 +1,7 @@
 use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
 use small_dot_bridge::{
-    start_bridge, AlertKind, BridgeConfig, BridgeEvent, DotStatus, QueueState, Reply,
+    start_bridge, AlertKind, BridgeConfig, BridgeEvent, DotStatus, Reply,
     WorkingStatus, WsEnvelope, DEFAULT_AUTO_COLLAPSE_SECS, DEFAULT_BIND_ADDR,
 };
 use std::net::SocketAddr;
@@ -332,31 +332,31 @@ async fn ambient_dot_status_reflects_idle_working_and_unread_alert_states() {
     let bridge = start_bridge(BridgeConfig::ephemeral())
         .await
         .expect("bridge should start");
+    let mut events = bridge.subscribe();
     let token = bridge.bearer_token().await;
     let client = authed_client(&token);
     let base = format!("http://{}", bridge.addr());
+    let mut ws_stream = connect_authed_ws(bridge.addr(), &token).await;
 
     // Initially idle
-    let initial: QueueState = client
-        .get(format!("{base}/state"))
-        .send()
-        .await
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
+    let initial = bridge.queue_state().await;
     assert_eq!(initial.dot_status, DotStatus::Idle);
     assert_eq!(initial.working_count, 0);
     assert!(!initial.expanded);
 
-    // Agent starts working -> Working
-    let act_resp = client
-        .post(format!("{base}/activity"))
-        .json(&json!({ "sourceId": "agent-1", "working": true }))
-        .send()
+    // Agent starts working over /ws -> Working
+    ws_stream
+        .send(Message::Text(
+            json!({ "type": "agent.activity", "sourceId": "agent-1", "working": true })
+                .to_string()
+                .into(),
+        ))
         .await
         .unwrap();
-    assert_eq!(act_resp.status(), reqwest::StatusCode::OK);
+    let _ = recv_matching(&mut events, Duration::from_secs(2), |ev| {
+        matches!(ev, BridgeEvent::WorkingStatusChanged(w) if w.working)
+    })
+    .await;
     let working_state = bridge.queue_state().await;
     assert_eq!(working_state.dot_status, DotStatus::Working);
     assert_eq!(working_state.working_count, 1);
@@ -381,17 +381,24 @@ async fn ambient_dot_status_reflects_idle_working_and_unread_alert_states() {
     assert!(bridge.dismiss_alert(&created.id).await);
     assert_eq!(bridge.queue_state().await.dot_status, DotStatus::Working);
 
-    // Agent finishes working -> back to Idle
-    client
-        .post(format!("{base}/activity"))
-        .json(&json!({ "sourceId": "agent-1", "working": false }))
-        .send()
+    // Agent finishes working over /ws -> back to Idle
+    ws_stream
+        .send(Message::Text(
+            json!({ "type": "agent.activity", "sourceId": "agent-1", "working": false })
+                .to_string()
+                .into(),
+        ))
         .await
         .unwrap();
+    let _ = recv_matching(&mut events, Duration::from_secs(2), |ev| {
+        matches!(ev, BridgeEvent::WorkingStatusChanged(w) if !w.working)
+    })
+    .await;
     let final_state = bridge.queue_state().await;
     assert_eq!(final_state.dot_status, DotStatus::Idle);
     assert_eq!(final_state.working_count, 0);
 
+    ws_stream.close(None).await.unwrap();
     bridge.shutdown().await;
 }
 

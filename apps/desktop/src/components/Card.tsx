@@ -68,6 +68,8 @@ export function Card({
   }, [focusReplyRequest, alert.id]);
 
   const choices = alert.choices?.slice(0, 4) ?? [];
+  const canJumpToOrca =
+    alert.source.kind === 'orca_agent' || alert.source.kind === 'orca_bot';
 
   const handleChoiceClick = (choice: QuickChoice) => {
     if (isSubmitting) return;
@@ -138,15 +140,17 @@ export function Card({
             </div>
           )}
 
-          <button
-            type="button"
-            aria-label="Jump to Orca"
-            title="Jump to Orca"
-            onClick={() => onJumpToOrca(alert.id)}
-            className="rounded-md px-2 py-1 text-[11px] font-medium text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-600"
-          >
-            Jump to Orca
-          </button>
+          {canJumpToOrca && (
+            <button
+              type="button"
+              aria-label="Jump to Orca"
+              title="Jump to Orca"
+              onClick={() => onJumpToOrca(alert.id)}
+              className="rounded-md px-2 py-1 text-[11px] font-medium text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-600"
+            >
+              Jump to Orca
+            </button>
+          )}
 
           <button
             type="button"

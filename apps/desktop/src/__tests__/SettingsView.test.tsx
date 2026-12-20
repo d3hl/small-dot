@@ -8,8 +8,8 @@ import {
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { DesktopBridge } from '../bridge/tauriBridge';
 import { SettingsView } from '../components/SettingsView';
+import { createMockBridge } from '../test/mockBridge';
 
 const INITIAL_SETTINGS: BridgeSettings = {
   bindHost: '127.0.0.1',
@@ -65,29 +65,13 @@ function createSettingsStubBridge(options?: {
     return bindings;
   });
 
-  const bridge: DesktopBridge = {
-    getActiveAlerts: vi.fn(async () => []),
-    dismissAlert: vi.fn(async () => {}),
-    submitReply: vi.fn(async () => ({ ok: true })),
-    jumpToAlert: vi.fn(async () => ({ ok: true })),
-    getPlacementContext: vi.fn(async () => ({
-      monitors: [],
-      windowWidth: 420,
-      windowX: 0,
-      windowY: 0,
-      placement: null,
-    })),
-    setWindowPosition: vi.fn(async () => {}),
-    saveDotPlacement: vi.fn(async () => {}),
-    focusOverlayWindow: vi.fn(async () => {}),
+  const bridge = createMockBridge({
     getBridgeSettings,
     updateBridgeSettings,
     rotateBearerToken,
     getHotkeyBindings,
     updateHotkeyBindings,
-    onAlertCreated: () => () => {},
-    onAlertDismissed: () => () => {},
-  };
+  });
 
   return {
     bridge,

@@ -93,7 +93,7 @@ pub fn snap_to_top_edge(
     let min_x = monitor.x as i64;
     let max_x = monitor.x as i64 + travel;
 
-    let desired_left = target_center_x as i64 - (window_width as i64 / 2);
+    let desired_left = (target_center_x as f64 - window_width as f64 / 2.0).round() as i64;
     let clamped_x = desired_left.clamp(min_x, max_x);
 
     let normalized_x = if travel > 0 {

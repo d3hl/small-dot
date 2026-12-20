@@ -1,6 +1,6 @@
 use crate::model::{
-    AgentActivityPayload, Alert, DotStatus, QueueState, Reply, SuppressionState,
-    WebhookAlertPayload, WorkingStatus, WsEnvelope,
+    Alert, DotStatus, QueueState, Reply, SuppressionState, WebhookAlertPayload, WorkingStatus,
+    WsEnvelope,
 };
 use crate::settings::{
     generate_bearer_token, BridgeSettings, BridgeSettingsUpdate, SettingsStore, DEFAULT_BIND_PORT,
@@ -21,7 +21,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
-use tokio::sync::{broadcast, oneshot, RwLock};
+use tokio::sync::{broadcast, oneshot, watch, RwLock};
 use tokio::task::JoinHandle;
 
 pub const DEFAULT_BIND_ADDR: &str = "127.0.0.1:19420";
@@ -93,6 +93,7 @@ impl BridgeConfig {
 struct RouterState {
     store: AlertStore,
     settings: Arc<RwLock<BridgeSettings>>,
+    token_epoch: watch::Sender<u64>,
 }
 
 pub struct BridgeHandle {
@@ -144,7 +145,13 @@ impl BridgeHandle {
             }
         }
 
-        Ok(guard.clone())
+        let updated = guard.clone();
+        drop(guard);
+        self.router_state
+            .token_epoch
+            .send_modify(|epoch| *epoch = epoch.wrapping_add(1));
+
+        Ok(updated)
     }
 
     pub async fn rotate_bearer_token(&self) -> Result<BridgeSettings, String> {
@@ -164,7 +171,13 @@ impl BridgeHandle {
             }
         }
 
-        Ok(guard.clone())
+        let updated = guard.clone();
+        drop(guard);
+        self.router_state
+            .token_epoch
+            .send_modify(|epoch| *epoch = epoch.wrapping_add(1));
+
+        Ok(updated)
     }
 
     pub async fn active_alerts(&self) -> Vec<Alert> {
@@ -254,9 +267,11 @@ pub async fn start_bridge(config: BridgeConfig) -> std::io::Result<BridgeHandle>
         config.auto_collapse_duration,
         config.settings.chime_muted,
     );
+    let (token_epoch, _) = watch::channel(0u64);
     let router_state = RouterState {
         store,
         settings: Arc::new(RwLock::new(config.settings)),
+        token_epoch,
     };
     let router = build_router(router_state.clone());
 
@@ -284,10 +299,7 @@ pub async fn start_bridge(config: BridgeConfig) -> std::io::Result<BridgeHandle>
 
 fn build_router(state: RouterState) -> Router {
     Router::new()
-        .route("/health", get(health_handler))
-        .route("/state", get(state_handler))
         .route("/alerts", post(post_alert_handler))
-        .route("/activity", post(post_activity_handler))
         .route("/ws", get(ws_handler))
         .layer(middleware::from_fn_with_state(state.clone(), auth_middleware))
         .with_state(state)
@@ -355,36 +367,57 @@ async fn auth_middleware(
         .into_response()
 }
 
-async fn health_handler() -> Json<Value> {
-    Json(json!({ "status": "ok" }))
-}
-
-async fn state_handler(State(state): State<RouterState>) -> Json<QueueState> {
-    Json(state.store.state().await)
-}
-
 async fn ws_handler(
     ws: WebSocketUpgrade,
     State(state): State<RouterState>,
 ) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| handle_ws_connection(socket, state.store))
+    let token_epoch_rx = state.token_epoch.subscribe();
+    ws.on_upgrade(move |socket| handle_ws_connection(socket, state.store, token_epoch_rx))
 }
 
-async fn handle_ws_connection(socket: WebSocket, store: AlertStore) {
+async fn handle_ws_connection(
+    socket: WebSocket,
+    store: AlertStore,
+    mut token_epoch_rx: watch::Receiver<u64>,
+) {
     let (session_id, mut outbound_rx) = store.register_session().await;
     let (mut ws_tx, mut ws_rx) = socket.split();
+    let mut writer_epoch_rx = token_epoch_rx.clone();
 
     let writer_task = tokio::spawn(async move {
-        while let Some(envelope) = outbound_rx.recv().await {
-            if let Ok(payload) = serde_json::to_string(&envelope) {
-                if ws_tx.send(WsMessage::Text(payload.into())).await.is_err() {
+        loop {
+            tokio::select! {
+                _ = writer_epoch_rx.changed() => {
+                    let _ = ws_tx.send(WsMessage::Close(None)).await;
                     break;
+                }
+                maybe_envelope = outbound_rx.recv() => {
+                    let Some(envelope) = maybe_envelope else {
+                        break;
+                    };
+                    if let Ok(payload) = serde_json::to_string(&envelope) {
+                        if ws_tx.send(WsMessage::Text(payload.into())).await.is_err() {
+                            break;
+                        }
+                    }
                 }
             }
         }
     });
 
-    while let Some(Ok(message)) = ws_rx.next().await {
+    let mut revoked = false;
+    loop {
+        let message = tokio::select! {
+            _ = token_epoch_rx.changed() => {
+                revoked = true;
+                break;
+            }
+            next = ws_rx.next() => match next {
+                Some(Ok(msg)) => msg,
+                _ => break,
+            }
+        };
+
         match message {
             WsMessage::Text(text) => {
                 let Ok(envelope) = serde_json::from_str::<WsEnvelope>(text.as_str()) else {
@@ -427,8 +460,12 @@ async fn handle_ws_connection(socket: WebSocket, store: AlertStore) {
         }
     }
 
-    writer_task.abort();
     store.unregister_session(session_id).await;
+    if revoked {
+        let _ = tokio::time::timeout(Duration::from_millis(200), writer_task).await;
+    } else {
+        writer_task.abort();
+    }
 }
 
 async fn post_alert_handler(
@@ -452,32 +489,4 @@ async fn post_alert_handler(
         }
         Err(reason) => (StatusCode::BAD_REQUEST, Json(json!({ "error": reason }))),
     }
-}
-
-async fn post_activity_handler(
-    State(state): State<RouterState>,
-    payload: Result<Json<AgentActivityPayload>, JsonRejection>,
-) -> (StatusCode, Json<Value>) {
-    let Json(activity) = match payload {
-        Ok(parsed) => parsed,
-        Err(err) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(json!({ "error": format!("invalid activity payload: {err}") })),
-            );
-        }
-    };
-
-    if activity.source_id.trim().is_empty() {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(json!({ "error": "sourceId must not be empty" })),
-        );
-    }
-
-    let status = state
-        .store
-        .set_agent_activity(activity.source_id, activity.working)
-        .await;
-    (StatusCode::OK, Json(json!({ "dotStatus": status })))
 }

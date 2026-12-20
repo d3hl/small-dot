@@ -6,7 +6,8 @@
   "scripts": {
     "build": "orca plugin validate . --json",
     "typecheck": "orca plugin types . && tsc -p tsconfig.json --noEmit",
-    "test": "orca plugin test ."
+    "test:unit": "node --experimental-strip-types --test src/transcript.test.ts",
+    "test": "pnpm run test:unit && orca plugin test ."
   },
   "dependencies": {
     "@small-dot/protocol": "workspace:*",

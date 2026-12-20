@@ -14,8 +14,8 @@
       {
         "label": "main",
         "title": "Small Dot",
-        "width": 420,
-        "height": 240,
+        "width": 120,
+        "height": 32,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,

@@ -1,5 +1,3 @@
-use tauri::WebviewWindow;
-
 #[cfg(target_os = "windows")]
 mod platform {
     use tauri::WebviewWindow;
@@ -89,6 +87,31 @@ mod platform {
         }
     }
 
+    /// Resizes and moves the overlay window in physical screen coordinates without activating it.
+    pub fn resize_and_move_without_activating(
+        window: &WebviewWindow,
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+    ) {
+        let Some(hwnd) = raw_hwnd(window) else {
+            return;
+        };
+
+        unsafe {
+            SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                x,
+                y,
+                width as i32,
+                height as i32,
+                SWP_NOACTIVATE,
+            );
+        }
+    }
+
     /// Explicitly grants foreground focus to the overlay when the user clicks the Card
     /// or triggers a focus hotkey.
     pub fn focus_for_interaction(window: &WebviewWindow) {
@@ -151,7 +174,7 @@ mod platform {
 
 #[cfg(not(target_os = "windows"))]
 mod platform {
-    use tauri::{PhysicalPosition, WebviewWindow};
+    use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow};
 
     pub fn apply_non_activating_overlay(_window: &WebviewWindow) {}
 
@@ -161,31 +184,25 @@ mod platform {
         let _ = window.set_position(PhysicalPosition::new(x, y));
     }
 
+    pub fn resize_and_move_without_activating(
+        window: &WebviewWindow,
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+    ) {
+        let _ = window.set_size(PhysicalSize::new(width, height));
+        let _ = window.set_position(PhysicalPosition::new(x, y));
+    }
+
     pub fn focus_for_interaction(window: &WebviewWindow) {
         let _ = window.set_focus();
     }
 
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     pub fn is_fullscreen_app_active(_window: &WebviewWindow) -> bool {
         false
     }
 }
 
-pub fn apply_non_activating_overlay(window: &WebviewWindow) {
-    platform::apply_non_activating_overlay(window);
-}
-
-pub fn show_without_activating(window: &WebviewWindow) {
-    platform::show_without_activating(window);
-}
-
-pub fn move_without_activating(window: &WebviewWindow, x: i32, y: i32) {
-    platform::move_without_activating(window, x, y);
-}
-
-pub fn focus_for_interaction(window: &WebviewWindow) {
-    platform::focus_for_interaction(window);
-}
-
-pub fn is_fullscreen_app_active(window: &WebviewWindow) -> bool {
-    platform::is_fullscreen_app_active(window)
-}
+pub use platform::*;

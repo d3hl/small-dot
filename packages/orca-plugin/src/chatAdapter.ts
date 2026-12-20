@@ -1,3 +1,4 @@
+import type { Source } from '@small-dot/protocol';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -6,6 +7,7 @@ const execFileAsync = promisify(execFile);
 export interface ChatAgentAdapter {
   readTranscript(sessionId: string, limit?: number): Promise<string[]>;
   sendReply(sessionId: string, text: string): Promise<void>;
+  onJump?(source: Source): Promise<void>;
 }
 
 function extractLinesFromAgentReadOutput(stdout: string): string[] {
