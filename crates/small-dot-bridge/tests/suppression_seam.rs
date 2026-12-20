@@ -188,7 +188,9 @@ async fn fullscreen_and_dnd_combined_suppression_transitions() {
         .expect("POST /alerts should succeed");
 
     let collected = drain_events(&mut events, Duration::from_millis(150)).await;
-    assert!(!collected.iter().any(|ev| matches!(ev, BridgeEvent::CardExpanded)));
+    assert!(!collected
+        .iter()
+        .any(|ev| matches!(ev, BridgeEvent::CardExpanded)));
     assert!(!collected
         .iter()
         .any(|ev| matches!(ev, BridgeEvent::ChimeRequested { .. })));
@@ -224,9 +226,12 @@ async fn fullscreen_and_dnd_combined_suppression_transitions() {
     assert!(after_clear
         .iter()
         .any(|ev| matches!(ev, BridgeEvent::CardExpanded)));
-    assert!(after_clear
-        .iter()
-        .any(|ev| matches!(ev, BridgeEvent::ChimeRequested { kind: AlertKind::TaskDone })));
+    assert!(after_clear.iter().any(|ev| matches!(
+        ev,
+        BridgeEvent::ChimeRequested {
+            kind: AlertKind::TaskDone
+        }
+    )));
     assert!(bridge.queue_state().await.expanded);
 
     bridge.shutdown().await;
@@ -307,7 +312,8 @@ async fn mute_chime_suppresses_audio_without_blocking_expansion_and_persists_acr
 }
 
 #[tokio::test]
-async fn entering_suppression_collapses_currently_expanded_card_and_legacy_settings_default_unmuted() {
+async fn entering_suppression_collapses_currently_expanded_card_and_legacy_settings_default_unmuted(
+) {
     let path = temp_settings_path();
     std::fs::write(
         &path,

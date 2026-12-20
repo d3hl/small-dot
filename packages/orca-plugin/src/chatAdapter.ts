@@ -1,6 +1,6 @@
-import type { Source } from '@small-dot/protocol';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import type { Source } from "@small-dot/protocol";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
@@ -19,16 +19,16 @@ function extractLinesFromAgentReadOutput(stdout: string): string[] {
     if (messages.length > 0) {
       const lines: string[] = [];
       for (const msg of messages) {
-        if (typeof msg === 'string') {
+        if (typeof msg === "string") {
           lines.push(msg);
-        } else if (msg && typeof msg === 'object') {
+        } else if (msg && typeof msg === "object") {
           const rec = msg as Record<string, unknown>;
           const text =
-            typeof rec.text === 'string'
+            typeof rec.text === "string"
               ? rec.text
-              : typeof rec.content === 'string'
+              : typeof rec.content === "string"
                 ? rec.content
-                : typeof rec.message === 'string'
+                : typeof rec.message === "string"
                   ? rec.message
                   : null;
           if (text) {
@@ -46,11 +46,11 @@ function extractLinesFromAgentReadOutput(stdout: string): string[] {
 
 function extractMessagesArray(parsed: unknown): unknown[] {
   if (Array.isArray(parsed)) return parsed;
-  if (!parsed || typeof parsed !== 'object') return [];
+  if (!parsed || typeof parsed !== "object") return [];
   const obj = parsed as Record<string, unknown>;
   if (Array.isArray(obj.messages)) return obj.messages;
   if (Array.isArray(obj.items)) return obj.items;
-  if (obj.result && typeof obj.result === 'object') {
+  if (obj.result && typeof obj.result === "object") {
     const res = obj.result as Record<string, unknown>;
     if (Array.isArray(res.messages)) return res.messages;
     if (Array.isArray(res.items)) return res.items;
@@ -59,23 +59,23 @@ function extractMessagesArray(parsed: unknown): unknown[] {
 }
 
 export function createOrcaCliChatAdapter(cliPath?: string): ChatAgentAdapter {
-  const bin = cliPath ?? process.env.ORCA_CLI_PATH ?? 'orca';
+  const bin = cliPath ?? process.env.ORCA_CLI_PATH ?? "orca";
 
   return {
     async readTranscript(sessionId: string, limit = 20): Promise<string[]> {
       const { stdout } = await execFileAsync(bin, [
-        'agent',
-        'read',
+        "agent",
+        "read",
         sessionId,
-        '--limit',
+        "--limit",
         String(limit),
-        '--json',
+        "--json",
       ]);
       return extractLinesFromAgentReadOutput(stdout);
     },
 
     async sendReply(sessionId: string, text: string): Promise<void> {
-      await execFileAsync(bin, ['agent', 'send', sessionId, text, '--json']);
+      await execFileAsync(bin, ["agent", "send", sessionId, text, "--json"]);
     },
   };
 }

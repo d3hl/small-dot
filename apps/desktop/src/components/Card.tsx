@@ -6,8 +6,8 @@ import {
   type HotkeyBindings,
   type QuickChoice,
   type Reply,
-} from '@small-dot/protocol';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+} from "@small-dot/protocol";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 
 interface CardProps {
   alert: Alert;
@@ -27,15 +27,15 @@ interface CardProps {
 }
 
 const BADGE_STYLES: Record<AlertKind, string> = {
-  input_needed: 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-400/30',
-  task_done: 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/30',
-  bot_message: 'bg-sky-500/15 text-sky-300 ring-1 ring-sky-400/30',
+  input_needed: "bg-amber-500/15 text-amber-300 ring-1 ring-amber-400/30",
+  task_done: "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/30",
+  bot_message: "bg-sky-500/15 text-sky-300 ring-1 ring-sky-400/30",
 };
 
 const DOT_STYLES: Record<AlertKind, string> = {
-  input_needed: 'bg-amber-400',
-  task_done: 'bg-emerald-400',
-  bot_message: 'bg-sky-400',
+  input_needed: "bg-amber-400",
+  task_done: "bg-emerald-400",
+  bot_message: "bg-sky-400",
 };
 
 export function Card({
@@ -54,11 +54,11 @@ export function Card({
   onClearError,
   onInteract,
 }: CardProps) {
-  const [replyText, setReplyText] = useState('');
+  const [replyText, setReplyText] = useState("");
   const replyInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    setReplyText('');
+    setReplyText("");
   }, [alert.id]);
 
   useEffect(() => {
@@ -69,7 +69,7 @@ export function Card({
 
   const choices = alert.choices?.slice(0, 4) ?? [];
   const canJumpToOrca =
-    alert.source.kind === 'orca_agent' || alert.source.kind === 'orca_bot';
+    alert.source.kind === "orca_agent" || alert.source.kind === "orca_bot";
 
   const handleChoiceClick = (choice: QuickChoice) => {
     if (isSubmitting) return;
@@ -99,7 +99,9 @@ export function Card({
     >
       <header className="mb-2 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className={`h-2 w-2 shrink-0 rounded-full ${DOT_STYLES[alert.kind]}`} />
+          <span
+            className={`h-2 w-2 shrink-0 rounded-full ${DOT_STYLES[alert.kind]}`}
+          />
           <span className="truncate text-sm font-semibold text-zinc-100">
             {alert.source.name}
           </span>
@@ -167,7 +169,11 @@ export function Card({
       <p className="text-sm leading-relaxed text-zinc-200">{alert.message}</p>
 
       {choices.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Quick choices">
+        <div
+          className="mt-3 flex flex-wrap gap-1.5"
+          role="group"
+          aria-label="Quick choices"
+        >
           {choices.map((choice, index) => (
             <button
               key={choice.id}
@@ -185,8 +191,11 @@ export function Card({
         </div>
       )}
 
-      {alert.kind === 'input_needed' && (
-        <form onSubmit={handleFormSubmit} className="mt-3 flex items-center gap-1.5">
+      {alert.kind === "input_needed" && (
+        <form
+          onSubmit={handleFormSubmit}
+          className="mt-3 flex items-center gap-1.5"
+        >
           <input
             ref={replyInputRef}
             type="text"

@@ -1,6 +1,6 @@
-import '@testing-library/jest-dom/vitest';
+import "@testing-library/jest-dom/vitest";
 
-if (typeof globalThis.PointerEvent === 'undefined') {
+if (typeof globalThis.PointerEvent === "undefined") {
   class PointerEventPolyfill extends MouseEvent {
     readonly pointerId: number;
     readonly width: number;
@@ -15,10 +15,11 @@ if (typeof globalThis.PointerEvent === 'undefined') {
       this.width = params.width ?? 1;
       this.height = params.height ?? 1;
       this.pressure = params.pressure ?? 0;
-      this.pointerType = params.pointerType ?? 'mouse';
+      this.pointerType = params.pointerType ?? "mouse";
       this.isPrimary = params.isPrimary ?? true;
     }
   }
 
-  globalThis.PointerEvent = PointerEventPolyfill as unknown as typeof PointerEvent;
+  globalThis.PointerEvent =
+    PointerEventPolyfill as unknown as typeof PointerEvent;
 }

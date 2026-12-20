@@ -1,8 +1,8 @@
 use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
 use small_dot_bridge::{
-    start_bridge, AlertKind, BridgeConfig, BridgeEvent, DotStatus, Reply,
-    WorkingStatus, WsEnvelope, DEFAULT_AUTO_COLLAPSE_SECS, DEFAULT_BIND_ADDR,
+    start_bridge, AlertKind, BridgeConfig, BridgeEvent, DotStatus, Reply, WorkingStatus,
+    WsEnvelope, DEFAULT_AUTO_COLLAPSE_SECS, DEFAULT_BIND_ADDR,
 };
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -26,9 +26,7 @@ fn authed_client(token: &str) -> reqwest::Client {
 async fn connect_authed_ws(
     addr: SocketAddr,
     token: &str,
-) -> tokio_tungstenite::WebSocketStream<
-    tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
-> {
+) -> tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>> {
     let mut req = format!("ws://{addr}/ws").into_client_request().unwrap();
     req.headers_mut().insert(
         AUTHORIZATION,
@@ -353,9 +351,11 @@ async fn ambient_dot_status_reflects_idle_working_and_unread_alert_states() {
         ))
         .await
         .unwrap();
-    let _ = recv_matching(&mut events, Duration::from_secs(2), |ev| {
-        matches!(ev, BridgeEvent::WorkingStatusChanged(w) if w.working)
-    })
+    let _ = recv_matching(
+        &mut events,
+        Duration::from_secs(2),
+        |ev| matches!(ev, BridgeEvent::WorkingStatusChanged(w) if w.working),
+    )
     .await;
     let working_state = bridge.queue_state().await;
     assert_eq!(working_state.dot_status, DotStatus::Working);
@@ -375,7 +375,10 @@ async fn ambient_dot_status_reflects_idle_working_and_unread_alert_states() {
         .json()
         .await
         .unwrap();
-    assert_eq!(bridge.queue_state().await.dot_status, DotStatus::UnreadAlert);
+    assert_eq!(
+        bridge.queue_state().await.dot_status,
+        DotStatus::UnreadAlert
+    );
 
     // Dismiss alert while agent is still working -> back to Working
     assert!(bridge.dismiss_alert(&created.id).await);
@@ -390,9 +393,11 @@ async fn ambient_dot_status_reflects_idle_working_and_unread_alert_states() {
         ))
         .await
         .unwrap();
-    let _ = recv_matching(&mut events, Duration::from_secs(2), |ev| {
-        matches!(ev, BridgeEvent::WorkingStatusChanged(w) if !w.working)
-    })
+    let _ = recv_matching(
+        &mut events,
+        Duration::from_secs(2),
+        |ev| matches!(ev, BridgeEvent::WorkingStatusChanged(w) if !w.working),
+    )
     .await;
     let final_state = bridge.queue_state().await;
     assert_eq!(final_state.dot_status, DotStatus::Idle);
@@ -490,7 +495,10 @@ async fn websocket_source_pushes_alert_with_choices_and_updates_working_status()
         other => panic!("expected AlertCreated, got {other:?}"),
     }
     assert_eq!(bridge.active_alerts().await.len(), 1);
-    assert_eq!(bridge.queue_state().await.dot_status, DotStatus::UnreadAlert);
+    assert_eq!(
+        bridge.queue_state().await.dot_status,
+        DotStatus::UnreadAlert
+    );
 
     // Closing the WebSocket session clears its ambient working status
     ws_stream.close(None).await.unwrap();
@@ -559,33 +567,30 @@ async fn submit_reply_routes_over_websocket_and_resolves_alert_on_ack() {
         choice_id: Some("c1".to_string()),
     };
 
-    let (submit_result, received_frame) = tokio::join!(
-        bridge.submit_reply(reply.clone()),
-        async {
-            let msg = tokio::time::timeout(Duration::from_secs(2), ws_stream.next())
-                .await
-                .expect("WS client should receive reply.send promptly")
-                .expect("WS stream should remain open")
-                .expect("WS frame should be valid");
-            let text = msg.into_text().expect("expected text frame");
-            let envelope: WsEnvelope = serde_json::from_str(&text).expect("valid WsEnvelope");
+    let (submit_result, received_frame) = tokio::join!(bridge.submit_reply(reply.clone()), async {
+        let msg = tokio::time::timeout(Duration::from_secs(2), ws_stream.next())
+            .await
+            .expect("WS client should receive reply.send promptly")
+            .expect("WS stream should remain open")
+            .expect("WS frame should be valid");
+        let text = msg.into_text().expect("expected text frame");
+        let envelope: WsEnvelope = serde_json::from_str(&text).expect("valid WsEnvelope");
 
-            ws_stream
-                .send(Message::Text(
-                    json!({
-                        "type": "reply.ack",
-                        "alertId": "ws-alert-reply",
-                        "ok": true
-                    })
-                    .to_string()
-                    .into(),
-                ))
-                .await
-                .unwrap();
+        ws_stream
+            .send(Message::Text(
+                json!({
+                    "type": "reply.ack",
+                    "alertId": "ws-alert-reply",
+                    "ok": true
+                })
+                .to_string()
+                .into(),
+            ))
+            .await
+            .unwrap();
 
-            envelope
-        }
-    );
+        envelope
+    });
 
     assert_eq!(received_frame, WsEnvelope::ReplySend { reply });
     assert_eq!(submit_result, Ok(()));

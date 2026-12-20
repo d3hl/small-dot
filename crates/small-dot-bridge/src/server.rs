@@ -301,7 +301,10 @@ fn build_router(state: RouterState) -> Router {
     Router::new()
         .route("/alerts", post(post_alert_handler))
         .route("/ws", get(ws_handler))
-        .layer(middleware::from_fn_with_state(state.clone(), auth_middleware))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth_middleware,
+        ))
         .with_state(state)
 }
 
@@ -367,10 +370,7 @@ async fn auth_middleware(
         .into_response()
 }
 
-async fn ws_handler(
-    ws: WebSocketUpgrade,
-    State(state): State<RouterState>,
-) -> impl IntoResponse {
+async fn ws_handler(ws: WebSocketUpgrade, State(state): State<RouterState>) -> impl IntoResponse {
     let token_epoch_rx = state.token_epoch.subscribe();
     ws.on_upgrade(move |socket| handle_ws_connection(socket, state.store, token_epoch_rx))
 }
@@ -430,9 +430,7 @@ async fn handle_ws_connection(
                         }
                     }
                     WsEnvelope::AgentActivity {
-                        source_id,
-                        working,
-                        ..
+                        source_id, working, ..
                     } => {
                         store
                             .set_session_agent_activity(session_id, source_id, working)

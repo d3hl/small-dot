@@ -1,6 +1,11 @@
-import { type MutableRefObject, type PointerEvent, useRef, useState } from 'react';
-import type { DesktopBridge, PlacementContext } from '../bridge/tauriBridge';
-import { type SnappedPosition, snapToTopEdge } from './topEdgePlacement';
+import {
+  type MutableRefObject,
+  type PointerEvent,
+  useRef,
+  useState,
+} from "react";
+import type { DesktopBridge, PlacementContext } from "../bridge/tauriBridge";
+import { type SnappedPosition, snapToTopEdge } from "./topEdgePlacement";
 
 interface DragSession {
   pointerId: number;
@@ -19,7 +24,11 @@ interface DragSession {
 const DRAG_THRESHOLD_PX = 3;
 
 function getDevicePixelRatio(): number {
-  if (typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0) {
+  if (
+    typeof window !== "undefined" &&
+    Number.isFinite(window.devicePixelRatio) &&
+    window.devicePixelRatio > 0
+  ) {
     return window.devicePixelRatio;
   }
   return 1;
@@ -35,7 +44,7 @@ export interface UseDotDragResult {
 
 export function useDotDrag(
   bridge: DesktopBridge,
-  placementContextRef: MutableRefObject<PlacementContext | null>,
+  placementContextRef: MutableRefObject<PlacementContext | null>
 ): UseDotDragResult {
   const [isDragging, setIsDragging] = useState(false);
   const dragSessionRef = useRef<DragSession | null>(null);
@@ -51,7 +60,7 @@ export function useDotDrag(
       return;
     }
 
-    if (typeof event.currentTarget.setPointerCapture === 'function') {
+    if (typeof event.currentTarget.setPointerCapture === "function") {
       try {
         event.currentTarget.setPointerCapture(event.pointerId);
       } catch {
@@ -87,7 +96,10 @@ export function useDotDrag(
     const dxLogical = event.screenX - session.startScreenX;
     const dyLogical = event.screenY - session.startScreenY;
 
-    if (!session.moved && Math.hypot(dxLogical, dyLogical) < DRAG_THRESHOLD_PX) {
+    if (
+      !session.moved &&
+      Math.hypot(dxLogical, dyLogical) < DRAG_THRESHOLD_PX
+    ) {
       return;
     }
 
@@ -101,7 +113,7 @@ export function useDotDrag(
     const dy = dyLogical * scale;
     const effectiveWindowWidth = Math.max(
       1,
-      Math.round((session.startWindowWidth * scale) / session.startScale),
+      Math.round((session.startWindowWidth * scale) / session.startScale)
     );
 
     const nextWindowLeft = session.startWindowX + dx;
@@ -112,7 +124,7 @@ export function useDotDrag(
       nextCenterX,
       nextTargetY,
       effectiveWindowWidth,
-      ctx.monitors,
+      ctx.monitors
     );
     if (!snapped) {
       return;
@@ -136,7 +148,7 @@ export function useDotDrag(
       return;
     }
 
-    if (typeof event.currentTarget.releasePointerCapture === 'function') {
+    if (typeof event.currentTarget.releasePointerCapture === "function") {
       try {
         event.currentTarget.releasePointerCapture(event.pointerId);
       } catch {

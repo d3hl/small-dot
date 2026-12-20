@@ -1,4 +1,4 @@
-import type { AlertKind } from '@small-dot/protocol';
+import type { AlertKind } from "@small-dot/protocol";
 
 export interface ChimePlayer {
   play(kind: AlertKind): void;
@@ -12,7 +12,10 @@ interface ToneStep {
   waveform: OscillatorType;
 }
 
-export const CHIME_PROFILES: Record<'input_needed' | 'informational', readonly ToneStep[]> = {
+export const CHIME_PROFILES: Record<
+  "input_needed" | "informational",
+  readonly ToneStep[]
+> = {
   // Gentle ascending two-tone chime so blocking agent prompts stand out softly.
   input_needed: [
     {
@@ -20,14 +23,14 @@ export const CHIME_PROFILES: Record<'input_needed' | 'informational', readonly T
       offsetSec: 0,
       durationSec: 0.14,
       peakGain: 0.07,
-      waveform: 'sine',
+      waveform: "sine",
     },
     {
       frequencyHz: 880, // A5
       offsetSec: 0.11,
       durationSec: 0.19,
       peakGain: 0.08,
-      waveform: 'sine',
+      waveform: "sine",
     },
   ],
   // Single soft warm tone for informational Alerts (task_done, bot_message).
@@ -37,18 +40,19 @@ export const CHIME_PROFILES: Record<'input_needed' | 'informational', readonly T
       offsetSec: 0,
       durationSec: 0.18,
       peakGain: 0.06,
-      waveform: 'sine',
+      waveform: "sine",
     },
   ],
 };
 
 function defaultAudioContextFactory(): AudioContext | null {
-  if (typeof window === 'undefined') {
+  if (typeof window === "undefined") {
     return null;
   }
   const Ctor =
     window.AudioContext ??
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    (window as unknown as { webkitAudioContext?: typeof AudioContext })
+      .webkitAudioContext;
   if (!Ctor) {
     return null;
   }
@@ -60,7 +64,7 @@ function defaultAudioContextFactory(): AudioContext | null {
 }
 
 export function createWebAudioChimePlayer(
-  createContext: () => AudioContext | null = defaultAudioContextFactory,
+  createContext: () => AudioContext | null = defaultAudioContextFactory
 ): ChimePlayer {
   let cachedContext: AudioContext | null | undefined;
 
@@ -78,12 +82,14 @@ export function createWebAudioChimePlayer(
         return;
       }
 
-      if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+      if (ctx.state === "suspended" && typeof ctx.resume === "function") {
         void ctx.resume().catch(() => {});
       }
 
       const steps =
-        kind === 'input_needed' ? CHIME_PROFILES.input_needed : CHIME_PROFILES.informational;
+        kind === "input_needed"
+          ? CHIME_PROFILES.input_needed
+          : CHIME_PROFILES.informational;
       const baseTime = ctx.currentTime;
 
       for (const step of steps) {

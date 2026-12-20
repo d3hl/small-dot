@@ -1,11 +1,15 @@
-import { z } from 'zod';
+import { z } from "zod";
 
 const nonEmptyTrimmedString = z.string().trim().min(1);
 
-export const alertKindSchema = z.enum(['input_needed', 'task_done', 'bot_message']);
+export const alertKindSchema = z.enum([
+  "input_needed",
+  "task_done",
+  "bot_message",
+]);
 export type AlertKind = z.infer<typeof alertKindSchema>;
 
-export const sourceKindSchema = z.enum(['orca_agent', 'orca_bot', 'webhook']);
+export const sourceKindSchema = z.enum(["orca_agent", "orca_bot", "webhook"]);
 export type SourceKind = z.infer<typeof sourceKindSchema>;
 
 export const sourceSchema = z.object({
@@ -62,52 +66,52 @@ export const webhookAlertPayloadSchema = z.object({
 });
 export type WebhookAlertPayload = z.infer<typeof webhookAlertPayloadSchema>;
 
-export const wsEnvelopeSchema = z.discriminatedUnion('type', [
+export const wsEnvelopeSchema = z.discriminatedUnion("type", [
   z.object({
-    type: z.literal('alert.created'),
+    type: z.literal("alert.created"),
     alert: alertSchema,
   }),
   z.object({
-    type: z.literal('agent.activity'),
+    type: z.literal("agent.activity"),
     sourceId: nonEmptyTrimmedString,
     working: z.boolean(),
     workspaceId: nonEmptyTrimmedString.optional(),
   }),
   z.object({
-    type: z.literal('reply.send'),
+    type: z.literal("reply.send"),
     reply: replySchema,
   }),
   z.object({
-    type: z.literal('reply.ack'),
+    type: z.literal("reply.ack"),
     alertId: nonEmptyTrimmedString,
     ok: z.boolean(),
     error: z.string().optional(),
   }),
   z.object({
-    type: z.literal('jump.request'),
+    type: z.literal("jump.request"),
     alertId: nonEmptyTrimmedString,
     source: sourceSchema,
   }),
   z.object({
-    type: z.literal('ping'),
+    type: z.literal("ping"),
     ts: z.number(),
   }),
   z.object({
-    type: z.literal('pong'),
+    type: z.literal("pong"),
     ts: z.number(),
   }),
 ]);
 export type WsEnvelope = z.infer<typeof wsEnvelopeSchema>;
 
 export const ALERT_KIND_LABELS: Record<AlertKind, string> = {
-  input_needed: 'Asked you',
-  task_done: 'Task done',
-  bot_message: 'Bot message',
+  input_needed: "Asked you",
+  task_done: "Task done",
+  bot_message: "Bot message",
 };
 
 export const DEFAULT_AUTO_COLLAPSE_MS = 8_000;
 
-export const dotStatusSchema = z.enum(['idle', 'working', 'unread_alert']);
+export const dotStatusSchema = z.enum(["idle", "working", "unread_alert"]);
 export type DotStatus = z.infer<typeof dotStatusSchema>;
 
 export const suppressionStateSchema = z.object({
@@ -152,26 +156,26 @@ export const hotkeyBindingsSchema = z.object({
 export type HotkeyBindings = z.infer<typeof hotkeyBindingsSchema>;
 
 export const DEFAULT_HOTKEY_BINDINGS: HotkeyBindings = {
-  quickChoices: ['Ctrl+Alt+1', 'Ctrl+Alt+2', 'Ctrl+Alt+3', 'Ctrl+Alt+4'],
-  dismiss: 'Ctrl+Alt+X',
-  focusReply: 'Ctrl+Alt+R',
+  quickChoices: ["Ctrl+Alt+1", "Ctrl+Alt+2", "Ctrl+Alt+3", "Ctrl+Alt+4"],
+  dismiss: "Ctrl+Alt+X",
+  focusReply: "Ctrl+Alt+R",
 };
 
-export const hotkeyActionSchema = z.discriminatedUnion('type', [
+export const hotkeyActionSchema = z.discriminatedUnion("type", [
   z.object({
-    type: z.literal('quick_choice'),
+    type: z.literal("quick_choice"),
     index: z.number().int().min(0).max(3),
   }),
   z.object({
-    type: z.literal('dismiss'),
+    type: z.literal("dismiss"),
   }),
   z.object({
-    type: z.literal('focus_reply'),
+    type: z.literal("focus_reply"),
   }),
 ]);
 export type HotkeyAction = z.infer<typeof hotkeyActionSchema>;
 
-export const DEFAULT_BRIDGE_HOST = '127.0.0.1';
+export const DEFAULT_BRIDGE_HOST = "127.0.0.1";
 export const DEFAULT_BRIDGE_PORT = 19420;
 
 export const bridgeSettingsSchema = z.object({
@@ -194,10 +198,12 @@ export const bridgeSettingsSaveResultSchema = z.object({
   settings: bridgeSettingsSchema,
   restartRequired: z.boolean(),
 });
-export type BridgeSettingsSaveResult = z.infer<typeof bridgeSettingsSaveResultSchema>;
+export type BridgeSettingsSaveResult = z.infer<
+  typeof bridgeSettingsSaveResultSchema
+>;
 
 function isValidIpv4(value: string): boolean {
-  const parts = value.split('.');
+  const parts = value.split(".");
   if (parts.length !== 4) {
     return false;
   }
@@ -211,14 +217,14 @@ function isValidIpv4(value: string): boolean {
 }
 
 function isValidIpv6(value: string): boolean {
-  if (!value.includes(':') || !/^[0-9a-fA-F:]+$/.test(value)) {
+  if (!value.includes(":") || !/^[0-9a-fA-F:]+$/.test(value)) {
     return false;
   }
-  const doubleColons = value.split('::');
+  const doubleColons = value.split("::");
   if (doubleColons.length > 2) {
     return false;
   }
-  const groups = value.split(':').filter((part) => part.length > 0);
+  const groups = value.split(":").filter((part) => part.length > 0);
   if (doubleColons.length === 1 && groups.length !== 8) {
     return false;
   }
@@ -231,65 +237,65 @@ function isValidIpv6(value: string): boolean {
 export function validateBindHost(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) {
-    return 'Bind address must not be empty';
+    return "Bind address must not be empty";
   }
-  if (trimmed.toLowerCase() === 'localhost') {
+  if (trimmed.toLowerCase() === "localhost") {
     return null;
   }
   if (isValidIpv4(trimmed) || isValidIpv6(trimmed)) {
     return null;
   }
-  return 'Enter a valid IPv4/IPv6 address (e.g. 127.0.0.1, 0.0.0.0, or Tailscale IP)';
+  return "Enter a valid IPv4/IPv6 address (e.g. 127.0.0.1, 0.0.0.0, or Tailscale IP)";
 }
 
 export function validatePort(port: number): string | null {
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    return 'Port must be an integer between 1 and 65535';
+    return "Port must be an integer between 1 and 65535";
   }
   return null;
 }
 
 const MODIFIER_ORDER: Record<string, [number, string]> = {
-  ctrl: [0, 'Ctrl'],
-  control: [0, 'Ctrl'],
-  cmdorctrl: [0, 'Ctrl'],
-  commandorcontrol: [0, 'Ctrl'],
-  alt: [1, 'Alt'],
-  option: [1, 'Alt'],
-  shift: [2, 'Shift'],
-  super: [3, 'Super'],
-  meta: [3, 'Super'],
-  win: [3, 'Super'],
-  cmd: [3, 'Super'],
-  command: [3, 'Super'],
+  ctrl: [0, "Ctrl"],
+  control: [0, "Ctrl"],
+  cmdorctrl: [0, "Ctrl"],
+  commandorcontrol: [0, "Ctrl"],
+  alt: [1, "Alt"],
+  option: [1, "Alt"],
+  shift: [2, "Shift"],
+  super: [3, "Super"],
+  meta: [3, "Super"],
+  win: [3, "Super"],
+  cmd: [3, "Super"],
+  command: [3, "Super"],
 };
 
 const NAMED_KEYS: Record<string, string> = {
-  space: 'Space',
-  enter: 'Enter',
-  return: 'Enter',
-  esc: 'Escape',
-  escape: 'Escape',
-  tab: 'Tab',
-  backspace: 'Backspace',
-  delete: 'Delete',
-  del: 'Delete',
-  insert: 'Insert',
-  ins: 'Insert',
-  home: 'Home',
-  end: 'End',
-  pageup: 'PageUp',
-  pgup: 'PageUp',
-  pagedown: 'PageDown',
-  pgdn: 'PageDown',
-  up: 'Up',
-  arrowup: 'Up',
-  down: 'Down',
-  arrowdown: 'Down',
-  left: 'Left',
-  arrowleft: 'Left',
-  right: 'Right',
-  arrowright: 'Right',
+  space: "Space",
+  enter: "Enter",
+  return: "Enter",
+  esc: "Escape",
+  escape: "Escape",
+  tab: "Tab",
+  backspace: "Backspace",
+  delete: "Delete",
+  del: "Delete",
+  insert: "Insert",
+  ins: "Insert",
+  home: "Home",
+  end: "End",
+  pageup: "PageUp",
+  pgup: "PageUp",
+  pagedown: "PageDown",
+  pgdn: "PageDown",
+  up: "Up",
+  arrowup: "Up",
+  down: "Down",
+  arrowdown: "Down",
+  left: "Left",
+  arrowleft: "Left",
+  right: "Right",
+  arrowright: "Right",
 };
 
 function normalizeKeyToken(token: string): string | null {
@@ -312,22 +318,23 @@ function normalizeKeyToken(token: string): string | null {
 }
 
 export type AcceleratorValidationResult =
-  | { ok: true; normalized: string }
-  | { ok: false; error: string };
+  { ok: true; normalized: string } | { ok: false; error: string };
 
-export function normalizeHotkeyAccelerator(raw: string): AcceleratorValidationResult {
+export function normalizeHotkeyAccelerator(
+  raw: string
+): AcceleratorValidationResult {
   const trimmed = raw.trim();
   if (!trimmed) {
-    return { ok: false, error: 'Hotkey must not be empty' };
+    return { ok: false, error: "Hotkey must not be empty" };
   }
 
   const modifiers = new Map<number, string>();
   let key: string | null = null;
 
-  for (const part of trimmed.split('+')) {
+  for (const part of trimmed.split("+")) {
     const token = part.trim();
     if (!token) {
-      return { ok: false, error: 'Hotkey contains an empty token' };
+      return { ok: false, error: "Hotkey contains an empty token" };
     }
     const mod = MODIFIER_ORDER[token.toLowerCase()];
     if (mod) {
@@ -340,7 +347,10 @@ export function normalizeHotkeyAccelerator(raw: string): AcceleratorValidationRe
     const normalizedKey = normalizeKeyToken(token);
     if (normalizedKey) {
       if (key !== null) {
-        return { ok: false, error: 'Hotkey must contain exactly one non-modifier key' };
+        return {
+          ok: false,
+          error: "Hotkey must contain exactly one non-modifier key",
+        };
       }
       key = normalizedKey;
       continue;
@@ -349,37 +359,42 @@ export function normalizeHotkeyAccelerator(raw: string): AcceleratorValidationRe
   }
 
   if (modifiers.size === 0) {
-    return { ok: false, error: 'Include at least one modifier (Ctrl, Alt, Shift, or Super)' };
+    return {
+      ok: false,
+      error: "Include at least one modifier (Ctrl, Alt, Shift, or Super)",
+    };
   }
   if (!key) {
-    return { ok: false, error: 'Include a non-modifier key' };
+    return { ok: false, error: "Include a non-modifier key" };
   }
 
   const orderedModifiers = [...modifiers.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([, label]) => label);
-  return { ok: true, normalized: [...orderedModifiers, key].join('+') };
+  return { ok: true, normalized: [...orderedModifiers, key].join("+") };
 }
 
 export type HotkeyFieldKey =
-  | 'quickChoices.0'
-  | 'quickChoices.1'
-  | 'quickChoices.2'
-  | 'quickChoices.3'
-  | 'dismiss'
-  | 'focusReply';
+  | "quickChoices.0"
+  | "quickChoices.1"
+  | "quickChoices.2"
+  | "quickChoices.3"
+  | "dismiss"
+  | "focusReply";
 
 export type HotkeyValidationErrors = Partial<Record<HotkeyFieldKey, string>>;
 
-export function validateHotkeyBindings(bindings: HotkeyBindings): HotkeyValidationErrors {
+export function validateHotkeyBindings(
+  bindings: HotkeyBindings
+): HotkeyValidationErrors {
   const errors: HotkeyValidationErrors = {};
   const entries: Array<[HotkeyFieldKey, string]> = [
-    ['quickChoices.0', bindings.quickChoices[0]],
-    ['quickChoices.1', bindings.quickChoices[1]],
-    ['quickChoices.2', bindings.quickChoices[2]],
-    ['quickChoices.3', bindings.quickChoices[3]],
-    ['dismiss', bindings.dismiss],
-    ['focusReply', bindings.focusReply],
+    ["quickChoices.0", bindings.quickChoices[0]],
+    ["quickChoices.1", bindings.quickChoices[1]],
+    ["quickChoices.2", bindings.quickChoices[2]],
+    ["quickChoices.3", bindings.quickChoices[3]],
+    ["dismiss", bindings.dismiss],
+    ["focusReply", bindings.focusReply],
   ];
 
   const seen = new Map<string, HotkeyFieldKey>();
@@ -401,11 +416,11 @@ export function validateHotkeyBindings(bindings: HotkeyBindings): HotkeyValidati
 }
 
 export function isStickyAlertKind(kind: AlertKind): boolean {
-  return kind === 'input_needed';
+  return kind === "input_needed";
 }
 
 export function alertKindPriority(kind: AlertKind): number {
-  return kind === 'input_needed' ? 0 : 1;
+  return kind === "input_needed" ? 0 : 1;
 }
 
 export function sortAlertsByPriority(alerts: readonly Alert[]): Alert[] {

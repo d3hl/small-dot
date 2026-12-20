@@ -49,10 +49,10 @@ Terminology follows [`GLOSSARY.md`](../GLOSSARY.md) (**Dot**, **Card**, **Alert*
 
 ## Verification Log
 
-| Field | Value |
-| --- | --- |
-| Windows version / build | |
-| Monitors & DPI scaling | |
-| Installer verified (`.exe` / `.msi`) | |
-| Commit SHA / Tag | |
-| Result (`PASS` / `FAIL`) & notes | |
+| Field                                | Value |
+| ------------------------------------ | ----- |
+| Windows version / build              |       |
+| Monitors & DPI scaling               |       |
+| Installer verified (`.exe` / `.msi`) |       |
+| Commit SHA / Tag                     |       |
+| Result (`PASS` / `FAIL`) & notes     |       |

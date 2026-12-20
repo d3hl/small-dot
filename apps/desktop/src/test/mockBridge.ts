@@ -2,30 +2,35 @@ import {
   DEFAULT_HOTKEY_BINDINGS,
   DEFAULT_SUPPRESSION_STATE,
   type BridgeSettings,
-} from '@small-dot/protocol';
-import { vi } from 'vitest';
-import type { DesktopBridge } from '../bridge/tauriBridge';
+} from "@small-dot/protocol";
+import { vi } from "vitest";
+import type { DesktopBridge } from "../bridge/tauriBridge";
 
 const DEFAULT_SETTINGS: BridgeSettings = {
-  bindHost: '127.0.0.1',
+  bindHost: "127.0.0.1",
   port: 19420,
-  bearerToken: 'mock-token-0123456789abcdef0123456789abcdef',
+  bearerToken: "mock-token-0123456789abcdef0123456789abcdef",
   allowUnauthenticatedLocalhost: false,
 };
 
 const noopUnsub = () => {};
 
-export function createMockBridge(overrides: Partial<DesktopBridge> = {}): DesktopBridge {
+export function createMockBridge(
+  overrides: Partial<DesktopBridge> = {}
+): DesktopBridge {
   return {
     getActiveAlerts: vi.fn(async () => []),
     getQueueState: vi.fn(async () => ({
       alerts: [],
       expanded: false,
-      dotStatus: 'idle' as const,
+      dotStatus: "idle" as const,
       workingCount: 0,
       suppression: DEFAULT_SUPPRESSION_STATE,
     })),
-    getWorkingStatus: vi.fn(async () => ({ working: false, workingSourceIds: [] })),
+    getWorkingStatus: vi.fn(async () => ({
+      working: false,
+      workingSourceIds: [],
+    })),
     dismissAlert: vi.fn(async () => {}),
     expandCard: vi.fn(async () => {}),
     collapseCard: vi.fn(async () => {}),
@@ -49,11 +54,16 @@ export function createMockBridge(overrides: Partial<DesktopBridge> = {}): Deskto
     })),
     rotateBearerToken: vi.fn(async () => ({
       ...DEFAULT_SETTINGS,
-      bearerToken: 'rotated-token-fedcba9876543210fedcba9876543210',
+      bearerToken: "rotated-token-fedcba9876543210fedcba9876543210",
     })),
     getHotkeyBindings: vi.fn(async () => ({
       ...DEFAULT_HOTKEY_BINDINGS,
-      quickChoices: [...DEFAULT_HOTKEY_BINDINGS.quickChoices] as [string, string, string, string],
+      quickChoices: [...DEFAULT_HOTKEY_BINDINGS.quickChoices] as [
+        string,
+        string,
+        string,
+        string,
+      ],
     })),
     updateHotkeyBindings: vi.fn(async (bindings) => bindings),
     syncActiveCardHotkeys: vi.fn(async () => {}),

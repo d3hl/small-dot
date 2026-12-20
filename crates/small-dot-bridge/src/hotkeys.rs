@@ -5,12 +5,8 @@ use std::fmt;
 use std::fs;
 use std::path::PathBuf;
 
-pub const DEFAULT_QUICK_CHOICE_HOTKEYS: [&str; 4] = [
-    "Ctrl+Alt+1",
-    "Ctrl+Alt+2",
-    "Ctrl+Alt+3",
-    "Ctrl+Alt+4",
-];
+pub const DEFAULT_QUICK_CHOICE_HOTKEYS: [&str; 4] =
+    ["Ctrl+Alt+1", "Ctrl+Alt+2", "Ctrl+Alt+3", "Ctrl+Alt+4"];
 pub const DEFAULT_DISMISS_HOTKEY: &str = "Ctrl+Alt+X";
 pub const DEFAULT_FOCUS_REPLY_HOTKEY: &str = "Ctrl+Alt+R";
 
@@ -171,7 +167,10 @@ pub fn normalize_accelerator(raw: &str) -> Result<String, String> {
     }
 
     if modifiers.is_empty() {
-        return Err("global hotkey must include at least one modifier (Ctrl, Alt, Shift, or Super)".to_string());
+        return Err(
+            "global hotkey must include at least one modifier (Ctrl, Alt, Shift, or Super)"
+                .to_string(),
+        );
     }
     let Some(canonical_key) = key else {
         return Err("accelerator must include a non-modifier key".to_string());
@@ -186,22 +185,22 @@ impl HotkeyBindings {
     pub fn validate_and_normalize(self) -> Result<Self, HotkeyError> {
         let mut normalized_choices: Vec<String> = Vec::with_capacity(4);
         for (idx, raw) in self.quick_choices.into_iter().enumerate() {
-            let norm = normalize_accelerator(&raw).map_err(|reason| {
-                HotkeyError::InvalidAccelerator {
+            let norm =
+                normalize_accelerator(&raw).map_err(|reason| HotkeyError::InvalidAccelerator {
                     field: format!("quickChoices[{idx}]"),
                     value: raw,
                     reason,
-                }
-            })?;
+                })?;
             normalized_choices.push(norm);
         }
 
-        let dismiss =
-            normalize_accelerator(&self.dismiss).map_err(|reason| HotkeyError::InvalidAccelerator {
+        let dismiss = normalize_accelerator(&self.dismiss).map_err(|reason| {
+            HotkeyError::InvalidAccelerator {
                 field: "dismiss".to_string(),
                 value: self.dismiss,
                 reason,
-            })?;
+            }
+        })?;
 
         let focus_reply = normalize_accelerator(&self.focus_reply).map_err(|reason| {
             HotkeyError::InvalidAccelerator {
@@ -239,11 +238,13 @@ impl HotkeyBindings {
         let mut desired = BTreeMap::new();
         desired.insert(self.dismiss.clone(), HotkeyAction::Dismiss);
         desired.insert(self.focus_reply.clone(), HotkeyAction::FocusReply);
-        for index in 0..active_choice_count.min(4) {
-            desired.insert(
-                self.quick_choices[index].clone(),
-                HotkeyAction::QuickChoice { index },
-            );
+        for (index, accelerator) in self
+            .quick_choices
+            .iter()
+            .enumerate()
+            .take(active_choice_count.min(4))
+        {
+            desired.insert(accelerator.clone(), HotkeyAction::QuickChoice { index });
         }
         desired
     }
@@ -408,10 +409,7 @@ impl<R: HotkeyRegistrar> HotkeyManager<R> {
     /// Validates, re-registers at runtime, and persists updated hotkey bindings.
     /// If OS registration fails for any binding, rolls back to the previous bindings
     /// and does not persist the failed configuration.
-    pub fn update_bindings(
-        &mut self,
-        next: HotkeyBindings,
-    ) -> Result<HotkeyBindings, HotkeyError> {
+    pub fn update_bindings(&mut self, next: HotkeyBindings) -> Result<HotkeyBindings, HotkeyError> {
         let normalized = next.validate_and_normalize()?;
         let desired = normalized.desired_registrations(self.active_choice_count);
 

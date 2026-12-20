@@ -1,0 +1,115 @@
+{
+  "hotkeys": [
+    { "input": "ctrl+alt+1", "ok": true, "normalized": "Ctrl+Alt+1" },
+    { "input": "Alt+Control+r", "ok": true, "normalized": "Ctrl+Alt+R" },
+    {
+      "input": "shift + commandorcontrol + x",
+      "ok": true,
+      "normalized": "Ctrl+Shift+X"
+    },
+    { "input": "super+escape", "ok": true, "normalized": "Super+Escape" },
+    { "input": "ctrl+f12", "ok": true, "normalized": "Ctrl+F12" },
+    { "input": "ctrl+arrowup", "ok": true, "normalized": "Ctrl+Up" },
+    { "input": "", "ok": false },
+    { "input": "X", "ok": false },
+    { "input": "Ctrl+Alt", "ok": false },
+    { "input": "Ctrl+Ctrl+A", "ok": false },
+    { "input": "Ctrl+A+B", "ok": false },
+    { "input": "Ctrl+F25", "ok": false },
+    { "input": "Ctrl+UnknownKey", "ok": false }
+  ],
+  "placement": [
+    {
+      "name": "primary monitor odd-width center rounding",
+      "targetCenterX": 960,
+      "targetY": 0,
+      "windowWidth": 121,
+      "monitors": [
+        {
+          "id": "primary",
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080,
+          "isPrimary": true
+        }
+      ],
+      "expectedX": 900,
+      "expectedY": 0,
+      "expectedMonitorId": "primary"
+    },
+    {
+      "name": "clamp near left edge on primary monitor",
+      "targetCenterX": 10,
+      "targetY": 20,
+      "windowWidth": 120,
+      "monitors": [
+        {
+          "id": "primary",
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080,
+          "isPrimary": true
+        }
+      ],
+      "expectedX": 0,
+      "expectedY": 0,
+      "expectedMonitorId": "primary"
+    },
+    {
+      "name": "clamp near right edge on secondary monitor with non-zero y",
+      "targetCenterX": 3830,
+      "targetY": 150,
+      "windowWidth": 120,
+      "monitors": [
+        {
+          "id": "primary",
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080,
+          "isPrimary": true
+        },
+        {
+          "id": "secondary",
+          "x": 1920,
+          "y": 120,
+          "width": 1920,
+          "height": 1080,
+          "isPrimary": false
+        }
+      ],
+      "expectedX": 3720,
+      "expectedY": 120,
+      "expectedMonitorId": "secondary"
+    },
+    {
+      "name": "drag onto negative-x left monitor snaps flush to its top bezel",
+      "targetCenterX": -600,
+      "targetY": 40,
+      "windowWidth": 120,
+      "monitors": [
+        {
+          "id": "left",
+          "x": -1920,
+          "y": -50,
+          "width": 1920,
+          "height": 1080,
+          "isPrimary": false
+        },
+        {
+          "id": "primary",
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080,
+          "isPrimary": true
+        }
+      ],
+      "expectedX": -660,
+      "expectedY": -50,
+      "expectedMonitorId": "left"
+    }
+  ]
+}

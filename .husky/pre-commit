@@ -1,0 +1,6 @@
+pnpm exec lint-staged
+pnpm run typecheck
+pnpm run test
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test

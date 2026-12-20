@@ -112,10 +112,7 @@ pub fn initialize_overlay_window(app: &tauri::AppHandle, placement_store: &Place
     win32_overlay::apply_non_activating_overlay(&window);
 
     let monitors = list_monitors(&window);
-    let window_width = window
-        .outer_size()
-        .map(|size| size.width)
-        .unwrap_or(120);
+    let window_width = window.outer_size().map(|size| size.width).unwrap_or(120);
     let saved = placement_store.load();
 
     if let Some(snapped) = restore_placement(saved.as_ref(), window_width, &monitors) {
@@ -179,10 +176,7 @@ pub async fn get_placement_context(
         .ok_or_else(|| "main overlay window not found".to_string())?;
 
     let monitors = list_monitors(&window);
-    let window_width = window
-        .outer_size()
-        .map(|size| size.width)
-        .unwrap_or(120);
+    let window_width = window.outer_size().map(|size| size.width).unwrap_or(120);
     let pos = window
         .outer_position()
         .map(|p| (p.x, p.y))
@@ -341,7 +335,9 @@ pub async fn rotate_bearer_token(
 }
 
 #[tauri::command]
-pub async fn get_hotkey_bindings(state: State<'_, AppBridgeState>) -> Result<HotkeyBindings, String> {
+pub async fn get_hotkey_bindings(
+    state: State<'_, AppBridgeState>,
+) -> Result<HotkeyBindings, String> {
     let manager = state
         .hotkeys
         .lock()

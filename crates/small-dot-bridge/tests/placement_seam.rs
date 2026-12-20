@@ -103,8 +103,7 @@ fn placement_store_persists_and_restores_or_falls_back_to_primary_top_center() {
 
     // If DISPLAY2 is disconnected, falls back gracefully to top-center of primary monitor
     let primary_only = vec![monitors[0].clone()];
-    let fallback =
-        restore_placement(Some(&loaded), window_width, &primary_only).expect("fallback");
+    let fallback = restore_placement(Some(&loaded), window_width, &primary_only).expect("fallback");
     assert_eq!(fallback.x, 750);
     assert_eq!(fallback.y, 0);
     assert_eq!(fallback.placement.monitor_id, "DISPLAY1");

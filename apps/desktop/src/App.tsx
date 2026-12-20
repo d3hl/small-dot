@@ -1,15 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
-import { createTauriBridge } from './bridge/tauriBridge';
-import { SettingsView } from './components/SettingsView';
-import { SmallDotShell } from './components/SmallDotShell';
+import { useEffect, useMemo, useState } from "react";
+import { createTauriBridge } from "./bridge/tauriBridge";
+import { SettingsView } from "./components/SettingsView";
+import { SmallDotShell } from "./components/SmallDotShell";
 
 function isSettingsRoute(): boolean {
-  if (typeof window === 'undefined') {
+  if (typeof window === "undefined") {
     return false;
   }
   return (
-    window.location.hash === '#settings' ||
-    window.location.pathname.endsWith('/settings')
+    window.location.hash === "#settings" ||
+    window.location.pathname.endsWith("/settings")
   );
 }
 
@@ -19,8 +19,8 @@ export function App() {
 
   useEffect(() => {
     const onHashChange = () => setSettingsMode(isSettingsRoute());
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
   if (settingsMode) {

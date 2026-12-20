@@ -11,3 +11,7 @@ Default five-label vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, 
 ### Domain docs
 
 Single-context repo (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
+
+### Dev environment
+
+Linux Rust linking, `orca plugin` testing, and cross-language parity fixtures. See `docs/agents/dev-env.md`.
