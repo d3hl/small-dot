@@ -163,7 +163,69 @@ pub async fn jump_to_alert(
     state: State<'_, AppBridgeState>,
     alert_id: String,
 ) -> Result<(), String> {
+    #[cfg(windows)]
+    if let Ok(environment) = std::env::var("SMALL_DOT_ORCA_ENVIRONMENT") {
+        let alert = state
+            .handle
+            .active_alerts()
+            .await
+            .into_iter()
+            .find(|alert| alert.id == alert_id)
+            .ok_or("Alert not found")?;
+        if matches!(
+            alert.source.kind,
+            small_dot_bridge::SourceKind::OrcaAgent | small_dot_bridge::SourceKind::OrcaBot
+        ) {
+            if let Some(terminal) = alert.source.terminal_id {
+                return tauri::async_runtime::spawn_blocking(move || {
+                    switch_windows_terminal(&environment, &terminal)
+                })
+                .await
+                .map_err(|e| e.to_string())?;
+            }
+        }
+    }
     state.handle.jump_to_alert(&alert_id).await
+}
+
+#[cfg(windows)]
+fn switch_windows_terminal(environment: &str, terminal: &str) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+
+    // Resolve the CLI from PATH only. Small Dot's working directory may contain other executables.
+    let cli = std::env::var_os("PATH")
+        .into_iter()
+        .flat_map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join("orca.exe"))
+        .find(|path| path.is_file())
+        .ok_or("Add the Windows Orca CLI (orca.exe) to PATH and restart Small Dot.")?;
+    let output = std::process::Command::new(cli)
+        .args([
+            "terminal",
+            "switch",
+            "--environment",
+            environment,
+            "--terminal",
+            terminal,
+            "--json",
+        ])
+        .creation_flags(0x08000000) // CREATE_NO_WINDOW
+        .output()
+        .map_err(|e| format!("Could not run the Windows Orca CLI: {e}"))?;
+    let response: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(|_| "Windows Orca did not return a terminal switch result.")?;
+    if output.status.success()
+        && response
+            .pointer("/result/focus/navigated")
+            .and_then(|v| v.as_bool())
+            == Some(true)
+    {
+        return Ok(());
+    }
+    Err(response.pointer("/error/message").and_then(|v| v.as_str())
+        .unwrap_or("Orca did not confirm navigation. Check the paired environment in the Windows Orca desktop app.")
+        .to_owned())
 }
 
 #[tauri::command]

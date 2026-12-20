@@ -6,3 +6,4 @@ Cargo.lock
 .orca
 .release-please-manifest.json
 CHANGELOG.md
+plugins/small-dot-bridge/worker.mjs

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "orca plugin validate . --json",
+    "build": "node build.mjs",
     "typecheck": "orca plugin types . && tsc -p tsconfig.json --noEmit",
     "test:unit": "node --experimental-strip-types --test src/transcript.test.ts",
     "test": "pnpm run test:unit && orca plugin test ."
@@ -16,6 +16,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
+    "esbuild": "0.25.12",
     "typescript": "^5.8.2"
   }
 }
