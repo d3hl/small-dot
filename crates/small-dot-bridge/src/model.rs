@@ -10,6 +10,19 @@ pub enum AlertKind {
     BotMessage,
 }
 
+impl AlertKind {
+    pub fn priority(self) -> u8 {
+        match self {
+            AlertKind::InputNeeded => 0,
+            AlertKind::TaskDone | AlertKind::BotMessage => 1,
+        }
+    }
+
+    pub fn is_sticky(self) -> bool {
+        matches!(self, AlertKind::InputNeeded)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SourceKind {
@@ -50,6 +63,30 @@ pub struct Alert {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub choices: Option<Vec<QuickChoice>>,
     pub created_at: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DotStatus {
+    Idle,
+    Working,
+    UnreadAlert,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueState {
+    pub alerts: Vec<Alert>,
+    pub expanded: bool,
+    pub dot_status: DotStatus,
+    pub working_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentActivityPayload {
+    pub source_id: String,
+    pub working: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -3,7 +3,7 @@ mod win32_overlay;
 use serde::Serialize;
 use small_dot_bridge::{
     restore_placement, start_bridge, Alert, BridgeConfig, BridgeEvent, BridgeHandle, DotPlacement,
-    MonitorBounds, PlacementStore,
+    DotStatus, MonitorBounds, PlacementStore, QueueState,
 };
 use std::sync::Arc;
 use tauri::{Emitter, Manager, Monitor, State, WebviewWindow};
@@ -17,6 +17,14 @@ struct AppBridgeState {
 #[serde(rename_all = "camelCase")]
 struct AlertDismissedPayload {
     alert_id: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DotStatusChangedPayload {
+    status: DotStatus,
+    unread_count: usize,
+    working_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -93,11 +101,26 @@ async fn get_active_alerts(state: State<'_, AppBridgeState>) -> Result<Vec<Alert
 }
 
 #[tauri::command]
+async fn get_queue_state(state: State<'_, AppBridgeState>) -> Result<QueueState, String> {
+    Ok(state.handle.queue_state().await)
+}
+
+#[tauri::command]
 async fn dismiss_alert(
     state: State<'_, AppBridgeState>,
     alert_id: String,
 ) -> Result<bool, String> {
     Ok(state.handle.dismiss_alert(&alert_id).await)
+}
+
+#[tauri::command]
+async fn expand_card(state: State<'_, AppBridgeState>) -> Result<bool, String> {
+    Ok(state.handle.expand_card().await)
+}
+
+#[tauri::command]
+async fn collapse_card(state: State<'_, AppBridgeState>) -> Result<bool, String> {
+    Ok(state.handle.collapse_card().await)
 }
 
 #[tauri::command]
@@ -198,6 +221,26 @@ pub fn run() {
                                 AlertDismissedPayload { alert_id },
                             );
                         }
+                        BridgeEvent::CardExpanded => {
+                            let _ = app_handle.emit("card:expanded", ());
+                        }
+                        BridgeEvent::CardCollapsed => {
+                            let _ = app_handle.emit("card:collapsed", ());
+                        }
+                        BridgeEvent::DotStatusChanged {
+                            status,
+                            unread_count,
+                            working_count,
+                        } => {
+                            let _ = app_handle.emit(
+                                "dot:status-changed",
+                                DotStatusChangedPayload {
+                                    status,
+                                    unread_count,
+                                    working_count,
+                                },
+                            );
+                        }
                     }
                 }
             });
@@ -206,7 +249,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_active_alerts,
+            get_queue_state,
             dismiss_alert,
+            expand_card,
+            collapse_card,
             get_placement_context,
             set_window_position,
             save_dot_placement,
