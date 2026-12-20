@@ -91,6 +91,7 @@ async fn non_loopback_http_and_websocket_requests_require_valid_bearer_token() {
         bearer_token: "test-secret-token-0123456789abcdef".to_string(),
         // Even with allow_unauthenticated_localhost enabled, non-loopback MUST require bearer auth.
         allow_unauthenticated_localhost: true,
+        chime_muted: false,
     };
     let bridge = start_bridge(BridgeConfig::ephemeral().with_settings(settings))
         .await

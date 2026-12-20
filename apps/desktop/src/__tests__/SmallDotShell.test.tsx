@@ -1,13 +1,16 @@
 import {
   DEFAULT_AUTO_COLLAPSE_MS,
   DEFAULT_HOTKEY_BINDINGS,
+  DEFAULT_SUPPRESSION_STATE,
   type Alert,
+  type AlertKind,
   type DotStatus,
   type HotkeyAction,
   type HotkeyBindings,
   type QueueState,
   type Reply,
   type ReplyResult,
+  type SuppressionState,
   type WorkingStatus,
 } from '@small-dot/protocol';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -47,6 +50,7 @@ interface StubBridgeOptions {
   initialState?: Partial<QueueState>;
   initialWorkingStatus?: WorkingStatus;
   initialHotkeys?: HotkeyBindings;
+  initialSuppression?: SuppressionState;
   placementContext?: PlacementContext;
   onSubmitReply?: (reply: Reply) => Promise<ReplyResult>;
   onJumpToAlert?: (alertId: string) => Promise<ReplyResult>;
@@ -58,8 +62,10 @@ function createStubBridge(options: StubBridgeOptions = {}) {
     initialState,
     initialWorkingStatus = { working: false, workingSourceIds: [] },
     initialHotkeys = DEFAULT_HOTKEY_BINDINGS,
+    initialSuppression = DEFAULT_SUPPRESSION_STATE,
     placementContext = DEFAULT_PLACEMENT_CONTEXT,
   } = options;
+  let currentSuppression: SuppressionState = { ...initialSuppression };
   const createdListeners = new Set<(alert: Alert) => void>();
   const dismissedListeners = new Set<(alertId: string) => void>();
   const collapsedListeners = new Set<() => void>();
@@ -68,6 +74,8 @@ function createStubBridge(options: StubBridgeOptions = {}) {
   const workingListeners = new Set<(status: WorkingStatus) => void>();
   const hotkeyTriggeredListeners = new Set<(action: HotkeyAction) => void>();
   const hotkeyBindingsListeners = new Set<(bindings: HotkeyBindings) => void>();
+  const suppressionListeners = new Set<(state: SuppressionState) => void>();
+  const chimeListeners = new Set<(kind: AlertKind) => void>();
 
   const dismissAlert = vi.fn(async (alertId: string) => {
     for (const listener of dismissedListeners) {
@@ -96,6 +104,28 @@ function createStubBridge(options: StubBridgeOptions = {}) {
     return bindings;
   });
   const syncActiveCardHotkeys = vi.fn(async (_expanded: boolean, _choiceCount: number) => {});
+  const getSuppressionState = vi.fn(async () => currentSuppression);
+  const setDndEnabled = vi.fn(async (enabled: boolean) => {
+    currentSuppression = {
+      ...currentSuppression,
+      dndEnabled: enabled,
+      isSuppressed: enabled || currentSuppression.fullscreenActive,
+    };
+    for (const listener of suppressionListeners) {
+      listener(currentSuppression);
+    }
+    return currentSuppression;
+  });
+  const setChimeMuted = vi.fn(async (muted: boolean) => {
+    currentSuppression = {
+      ...currentSuppression,
+      chimeMuted: muted,
+    };
+    for (const listener of suppressionListeners) {
+      listener(currentSuppression);
+    }
+    return currentSuppression;
+  });
 
   const submitReply = vi.fn(async (reply: Reply): Promise<ReplyResult> => {
     if (options.onSubmitReply) {
@@ -122,6 +152,7 @@ function createStubBridge(options: StubBridgeOptions = {}) {
       dotStatus:
         initialState?.dotStatus ?? (initialAlerts.length > 0 ? 'unread_alert' : 'idle'),
       workingCount: initialState?.workingCount ?? 0,
+      suppression: initialState?.suppression ?? currentSuppression,
     })),
     getWorkingStatus: vi.fn(async () => initialWorkingStatus),
     dismissAlert,
@@ -136,6 +167,9 @@ function createStubBridge(options: StubBridgeOptions = {}) {
     getHotkeyBindings,
     updateHotkeyBindings,
     syncActiveCardHotkeys,
+    getSuppressionState,
+    setDndEnabled,
+    setChimeMuted,
     onAlertCreated(listener) {
       createdListeners.add(listener);
       return () => {
@@ -184,6 +218,18 @@ function createStubBridge(options: StubBridgeOptions = {}) {
         hotkeyBindingsListeners.delete(listener);
       };
     },
+    onSuppressionChanged(listener) {
+      suppressionListeners.add(listener);
+      return () => {
+        suppressionListeners.delete(listener);
+      };
+    },
+    onChimeRequested(listener) {
+      chimeListeners.add(listener);
+      return () => {
+        chimeListeners.delete(listener);
+      };
+    },
   };
 
   return {
@@ -200,6 +246,9 @@ function createStubBridge(options: StubBridgeOptions = {}) {
     getHotkeyBindings,
     updateHotkeyBindings,
     syncActiveCardHotkeys,
+    getSuppressionState,
+    setDndEnabled,
+    setChimeMuted,
     emitAlertCreated(alert: Alert) {
       for (const listener of createdListeners) {
         listener(alert);
@@ -228,6 +277,17 @@ function createStubBridge(options: StubBridgeOptions = {}) {
     emitHotkeyBindingsUpdated(bindings: HotkeyBindings) {
       for (const listener of hotkeyBindingsListeners) {
         listener(bindings);
+      }
+    },
+    emitSuppressionChanged(state: SuppressionState) {
+      currentSuppression = { ...state };
+      for (const listener of suppressionListeners) {
+        listener(currentSuppression);
+      }
+    },
+    emitChimeRequested(kind: AlertKind) {
+      for (const listener of chimeListeners) {
+        listener(kind);
       }
     },
   };
@@ -909,5 +969,127 @@ describe('SmallDotShell (Seam 3 — Dot & Card UI at Tauri IPC boundary)', () =>
 
     expect(dismissAlert).toHaveBeenCalledWith('alert-hotkey-2');
     expect(screen.queryByTestId('small-dot-card')).not.toBeInTheDocument();
+  });
+
+  it('plays distinct chimes when unmuted and lets the user toggle mute from the Dot', async () => {
+    const user = userEvent.setup();
+    const { bridge, setChimeMuted, emitChimeRequested } = createStubBridge();
+    const chimePlayer = { play: vi.fn() };
+
+    render(<SmallDotShell bridge={bridge} chimePlayer={chimePlayer} />);
+
+    act(() => {
+      emitChimeRequested('input_needed');
+      emitChimeRequested('task_done');
+    });
+
+    expect(chimePlayer.play).toHaveBeenNthCalledWith(1, 'input_needed');
+    expect(chimePlayer.play).toHaveBeenNthCalledWith(2, 'task_done');
+
+    const muteButton = screen.getByTestId('dot-mute-toggle');
+    expect(muteButton).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(muteButton);
+    expect(setChimeMuted).toHaveBeenCalledWith(true);
+    await waitFor(() => expect(muteButton).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getByTestId('small-dot')).toHaveAttribute('data-chime-muted', 'true');
+
+    // Once muted, chime requests do not play audio
+    chimePlayer.play.mockClear();
+    act(() => {
+      emitChimeRequested('input_needed');
+    });
+    expect(chimePlayer.play).not.toHaveBeenCalled();
+  });
+
+  it('suppresses automatic Card expansion and chimes during manual DND while keeping unread Alerts accessible on click', async () => {
+    const user = userEvent.setup();
+    const { bridge, emitAlertCreated, emitSuppressionChanged, emitChimeRequested } =
+      createStubBridge();
+    const chimePlayer = { play: vi.fn() };
+
+    render(<SmallDotShell bridge={bridge} chimePlayer={chimePlayer} />);
+
+    act(() => {
+      emitSuppressionChanged({
+        dndEnabled: true,
+        fullscreenActive: false,
+        isSuppressed: true,
+        chimeMuted: false,
+      });
+    });
+
+    const dot = screen.getByTestId('small-dot');
+    expect(dot).toHaveAttribute('data-dnd', 'true');
+    expect(dot).toHaveAttribute('data-suppressed', 'true');
+
+    act(() => {
+      emitAlertCreated({
+        id: 'alert-dnd-1',
+        kind: 'input_needed',
+        source: { id: 'orca:claude', name: 'Claude', kind: 'orca_agent' },
+        message: 'Queued during DND',
+        createdAt: '2026-12-20T09:30:00Z',
+      });
+      emitChimeRequested('input_needed');
+    });
+
+    // Card stays collapsed, unread badge is shown on Dot, and chime does not play
+    expect(screen.queryByTestId('small-dot-card')).not.toBeInTheDocument();
+    expect(screen.getByTestId('dot-unread-badge')).toHaveTextContent('1');
+    expect(chimePlayer.play).not.toHaveBeenCalled();
+
+    // Hovering while suppressed does not pop up the Card
+    fireEvent.mouseEnter(dot);
+    expect(screen.queryByTestId('small-dot-card')).not.toBeInTheDocument();
+
+    // Explicit click on the Dot still lets the user inspect queued Alerts
+    await user.click(dot);
+    expect(await screen.findByTestId('small-dot-card')).toBeInTheDocument();
+    expect(screen.getByText('Queued during DND')).toBeInTheDocument();
+  });
+
+  it('keeps incoming Alerts collapsed and collapses open Cards when full-screen suppression activates', async () => {
+    const { bridge, emitAlertCreated, emitSuppressionChanged } = createStubBridge();
+    const chimePlayer = { play: vi.fn() };
+
+    render(<SmallDotShell bridge={bridge} chimePlayer={chimePlayer} />);
+
+    // First Alert expands normally
+    act(() => {
+      emitAlertCreated({
+        id: 'alert-fs-1',
+        kind: 'task_done',
+        source: { id: 'orca:codex', name: 'Codex', kind: 'orca_agent' },
+        message: 'Initial build done',
+        createdAt: '2026-12-20T09:31:00Z',
+      });
+    });
+    expect(await screen.findByTestId('small-dot-card')).toBeInTheDocument();
+
+    // Full-screen app becomes active -> open Card collapses into Dot
+    act(() => {
+      emitSuppressionChanged({
+        dndEnabled: false,
+        fullscreenActive: true,
+        isSuppressed: true,
+        chimeMuted: false,
+      });
+    });
+    expect(screen.queryByTestId('small-dot-card')).not.toBeInTheDocument();
+    expect(screen.getByTestId('small-dot')).toHaveAttribute('data-suppressed', 'true');
+
+    // Another Alert arrives during full-screen -> remains collapsed with unread count 2
+    act(() => {
+      emitAlertCreated({
+        id: 'alert-fs-2',
+        kind: 'input_needed',
+        source: { id: 'orca:claude', name: 'Claude', kind: 'orca_agent' },
+        message: 'Waiting behind full-screen video',
+        createdAt: '2026-12-20T09:32:00Z',
+      });
+    });
+    expect(screen.queryByTestId('small-dot-card')).not.toBeInTheDocument();
+    expect(screen.getByTestId('dot-unread-badge')).toHaveTextContent('2');
   });
 });

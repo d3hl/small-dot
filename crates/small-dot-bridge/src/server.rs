@@ -1,6 +1,6 @@
 use crate::model::{
-    AgentActivityPayload, Alert, DotStatus, QueueState, Reply, WebhookAlertPayload, WorkingStatus,
-    WsEnvelope,
+    AgentActivityPayload, Alert, DotStatus, QueueState, Reply, SuppressionState,
+    WebhookAlertPayload, WorkingStatus, WsEnvelope,
 };
 use crate::settings::{
     generate_bearer_token, BridgeSettings, BridgeSettingsUpdate, SettingsStore, DEFAULT_BIND_PORT,
@@ -209,6 +209,35 @@ impl BridgeHandle {
         self.router_state.store.jump_to_alert(alert_id).await
     }
 
+    pub async fn suppression_state(&self) -> SuppressionState {
+        self.router_state.store.suppression_state().await
+    }
+
+    pub async fn set_dnd_enabled(&self, enabled: bool) -> SuppressionState {
+        self.router_state.store.set_dnd_enabled(enabled).await
+    }
+
+    pub async fn set_fullscreen_active(&self, active: bool) -> SuppressionState {
+        self.router_state.store.set_fullscreen_active(active).await
+    }
+
+    pub async fn set_chime_muted(&self, muted: bool) -> Result<SuppressionState, String> {
+        {
+            let mut guard = self.router_state.settings.write().await;
+            let previous = guard.clone();
+            guard.chime_muted = muted;
+
+            if let Some(store) = &self.settings_store {
+                if let Err(err) = store.save(&guard) {
+                    *guard = previous;
+                    return Err(format!("failed to persist chime mute setting: {err}"));
+                }
+            }
+        }
+
+        Ok(self.router_state.store.set_chime_muted(muted).await)
+    }
+
     pub async fn shutdown(mut self) {
         if let Some(tx) = self.shutdown_tx.take() {
             let _ = tx.send(());
@@ -220,7 +249,11 @@ impl BridgeHandle {
 pub async fn start_bridge(config: BridgeConfig) -> std::io::Result<BridgeHandle> {
     let listener = TcpListener::bind(config.bind_addr).await?;
     let addr = listener.local_addr()?;
-    let store = AlertStore::with_auto_collapse(64, config.auto_collapse_duration);
+    let store = AlertStore::with_options(
+        64,
+        config.auto_collapse_duration,
+        config.settings.chime_muted,
+    );
     let router_state = RouterState {
         store,
         settings: Arc::new(RwLock::new(config.settings)),

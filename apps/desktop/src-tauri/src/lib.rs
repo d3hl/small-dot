@@ -2,13 +2,13 @@ mod win32_overlay;
 
 use serde::Serialize;
 use small_dot_bridge::{
-    restore_placement, start_bridge, Alert, BridgeConfig, BridgeEvent, BridgeHandle,
+    restore_placement, start_bridge, Alert, AlertKind, BridgeConfig, BridgeEvent, BridgeHandle,
     BridgeSettings, BridgeSettingsUpdate, DotPlacement, DotStatus, HotkeyAction, HotkeyBindings,
     HotkeyManager, HotkeyRegistrar, HotkeyStore, MonitorBounds, PlacementStore, QueueState, Reply,
-    SettingsStore, WorkingStatus,
+    SettingsStore, SuppressionState, WorkingStatus,
 };
 use std::sync::{Arc, Mutex};
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{Emitter, Manager, Monitor, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -64,6 +64,18 @@ struct DotStatusChangedPayload {
     status: DotStatus,
     unread_count: usize,
     working_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ChimePlayPayload {
+    kind: AlertKind,
+}
+
+#[derive(Clone)]
+struct TrayControls {
+    dnd_item: CheckMenuItem<tauri::Wry>,
+    mute_item: CheckMenuItem<tauri::Wry>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -267,16 +279,49 @@ fn open_settings_window(app: &tauri::AppHandle) {
     .build();
 }
 
-fn setup_system_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+fn setup_system_tray(
+    app: &tauri::App,
+    handle: Arc<BridgeHandle>,
+    initial_chime_muted: bool,
+) -> Result<TrayControls, Box<dyn std::error::Error>> {
+    let dnd_item = CheckMenuItem::with_id(app, "dnd", "Do Not Disturb", true, false, None::<&str>)?;
+    let mute_item = CheckMenuItem::with_id(
+        app,
+        "mute_chime",
+        "Mute Chime",
+        true,
+        initial_chime_muted,
+        None::<&str>,
+    )?;
+    let separator = PredefinedMenuItem::separator(app)?;
     let settings_item = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&settings_item, &quit_item])?;
+    let menu = Menu::with_items(
+        app,
+        &[&dnd_item, &mute_item, &separator, &settings_item, &quit_item],
+    )?;
 
     let mut builder = TrayIconBuilder::with_id("small-dot-tray")
         .menu(&menu)
         .tooltip("Small Dot")
         .show_menu_on_left_click(true)
-        .on_menu_event(|app, event| match event.id.as_ref() {
+        .on_menu_event(move |app, event| match event.id.as_ref() {
+            "dnd" => {
+                let bridge = Arc::clone(&handle);
+                tauri::async_runtime::spawn(async move {
+                    let current = bridge.suppression_state().await;
+                    let _ = bridge.set_dnd_enabled(!current.dnd_enabled).await;
+                });
+            }
+            "mute_chime" => {
+                let bridge = Arc::clone(&handle);
+                tauri::async_runtime::spawn(async move {
+                    let current = bridge.suppression_state().await;
+                    if let Err(err) = bridge.set_chime_muted(!current.chime_muted).await {
+                        eprintln!("[small-dot] failed to persist mute chime toggle: {err}");
+                    }
+                });
+            }
             "settings" => {
                 open_settings_window(app);
             }
@@ -291,7 +336,41 @@ fn setup_system_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>>
     }
 
     builder.build(app)?;
-    Ok(())
+    Ok(TrayControls {
+        dnd_item,
+        mute_item,
+    })
+}
+
+#[tauri::command]
+async fn get_suppression_state(
+    state: State<'_, AppBridgeState>,
+) -> Result<SuppressionState, String> {
+    Ok(state.handle.suppression_state().await)
+}
+
+#[tauri::command]
+async fn set_dnd_enabled(
+    state: State<'_, AppBridgeState>,
+    enabled: bool,
+) -> Result<SuppressionState, String> {
+    Ok(state.handle.set_dnd_enabled(enabled).await)
+}
+
+#[tauri::command]
+async fn set_chime_muted(
+    state: State<'_, AppBridgeState>,
+    muted: bool,
+) -> Result<SuppressionState, String> {
+    state.handle.set_chime_muted(muted).await
+}
+
+#[tauri::command]
+async fn set_fullscreen_active(
+    state: State<'_, AppBridgeState>,
+    active: bool,
+) -> Result<SuppressionState, String> {
+    Ok(state.handle.set_fullscreen_active(active).await)
 }
 
 #[tauri::command]
@@ -384,6 +463,7 @@ pub fn run() {
             let settings = settings_store
                 .load_or_create()
                 .map_err(|err| Box::new(err) as Box<dyn std::error::Error>)?;
+            let initial_chime_muted = settings.chime_muted;
             let bridge_config = BridgeConfig::from_settings(settings, Some(settings_store))
                 .unwrap_or_else(|_| BridgeConfig::default());
 
@@ -407,13 +487,31 @@ pub fn run() {
             let shared_hotkeys = Arc::new(Mutex::new(hotkey_manager));
 
             initialize_overlay_window(app.handle(), &placement_store);
-            setup_system_tray(app)?;
+            let tray_controls =
+                setup_system_tray(app, Arc::clone(&shared_handle), initial_chime_muted)?;
 
             app.manage(AppBridgeState {
                 handle: Arc::clone(&shared_handle),
                 placement_store,
                 hotkeys: Arc::clone(&shared_hotkeys),
             });
+
+            #[cfg(target_os = "windows")]
+            {
+                let poll_app = app.handle().clone();
+                let poll_handle = Arc::clone(&shared_handle);
+                tauri::async_runtime::spawn(async move {
+                    let mut interval = tokio::time::interval(std::time::Duration::from_secs(1));
+                    loop {
+                        interval.tick().await;
+                        let active = poll_app
+                            .get_webview_window("main")
+                            .map(|window| win32_overlay::is_fullscreen_app_active(&window))
+                            .unwrap_or(false);
+                        let _ = poll_handle.set_fullscreen_active(active).await;
+                    }
+                });
+            }
 
             let app_handle = app.handle().clone();
             let event_handle = Arc::clone(&shared_handle);
@@ -430,8 +528,11 @@ pub fn run() {
 
                     match event {
                         BridgeEvent::AlertCreated(alert) => {
-                            if let Some(window) = app_handle.get_webview_window("main") {
-                                win32_overlay::show_without_activating(&window);
+                            let suppressed = event_handle.suppression_state().await.is_suppressed;
+                            if !suppressed {
+                                if let Some(window) = app_handle.get_webview_window("main") {
+                                    win32_overlay::show_without_activating(&window);
+                                }
                             }
                             let _ = app_handle.emit("alert:created", alert);
                         }
@@ -463,6 +564,14 @@ pub fn run() {
                         }
                         BridgeEvent::WorkingStatusChanged(status) => {
                             let _ = app_handle.emit("agent:working", status);
+                        }
+                        BridgeEvent::ChimeRequested { kind } => {
+                            let _ = app_handle.emit("chime:play", ChimePlayPayload { kind });
+                        }
+                        BridgeEvent::SuppressionChanged(suppression) => {
+                            let _ = tray_controls.dnd_item.set_checked(suppression.dnd_enabled);
+                            let _ = tray_controls.mute_item.set_checked(suppression.chime_muted);
+                            let _ = app_handle.emit("suppression:changed", suppression);
                         }
                     }
 
@@ -497,7 +606,11 @@ pub fn run() {
             rotate_bearer_token,
             get_hotkey_bindings,
             update_hotkey_bindings,
-            sync_active_card_hotkeys
+            sync_active_card_hotkeys,
+            get_suppression_state,
+            set_dnd_enabled,
+            set_chime_muted,
+            set_fullscreen_active
         ])
         .run(tauri::generate_context!())
         .expect("error while running Small Dot desktop application");

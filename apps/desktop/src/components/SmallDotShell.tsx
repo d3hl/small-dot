@@ -1,6 +1,7 @@
 import {
   DEFAULT_AUTO_COLLAPSE_MS,
   DEFAULT_HOTKEY_BINDINGS,
+  DEFAULT_SUPPRESSION_STATE,
   isStickyAlertKind,
   sortAlertsByPriority,
   type Alert,
@@ -8,8 +9,10 @@ import {
   type HotkeyAction,
   type HotkeyBindings,
   type Reply,
+  type SuppressionState,
 } from '@small-dot/protocol';
-import { type PointerEvent, useEffect, useRef, useState } from 'react';
+import { type PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type ChimePlayer, createWebAudioChimePlayer } from '../audio/chime';
 import type { DesktopBridge, PlacementContext } from '../bridge/tauriBridge';
 import {
   type SnappedPosition,
@@ -22,6 +25,7 @@ import { Dot } from './Dot';
 interface SmallDotShellProps {
   bridge: DesktopBridge;
   autoCollapseMs?: number;
+  chimePlayer?: ChimePlayer;
 }
 
 interface DragSession {
@@ -39,6 +43,7 @@ const DRAG_THRESHOLD_PX = 3;
 export function SmallDotShell({
   bridge,
   autoCollapseMs = DEFAULT_AUTO_COLLAPSE_MS,
+  chimePlayer,
 }: SmallDotShellProps) {
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [expanded, setExpanded] = useState(false);
@@ -49,7 +54,14 @@ export function SmallDotShell({
   const [isDragging, setIsDragging] = useState(false);
   const [hotkeyBindings, setHotkeyBindings] = useState<HotkeyBindings>(DEFAULT_HOTKEY_BINDINGS);
   const [focusReplyRequest, setFocusReplyRequest] = useState(0);
+  const [suppression, setSuppression] = useState<SuppressionState>(DEFAULT_SUPPRESSION_STATE);
 
+  const defaultChimePlayer = useMemo(() => createWebAudioChimePlayer(), []);
+  const activeChimePlayer = chimePlayer ?? defaultChimePlayer;
+  const chimePlayerRef = useRef<ChimePlayer>(activeChimePlayer);
+  chimePlayerRef.current = activeChimePlayer;
+
+  const suppressionRef = useRef<SuppressionState>(DEFAULT_SUPPRESSION_STATE);
   const placementContextRef = useRef<PlacementContext | null>(null);
   const dragSessionRef = useRef<DragSession | null>(null);
   const suppressNextClickRef = useRef(false);
@@ -59,11 +71,20 @@ export function SmallDotShell({
     let mounted = true;
     let receivedLiveAlert = false;
     let receivedLiveStatus = false;
+    let receivedLiveSuppression = false;
+
+    const applySuppression = (next: SuppressionState) => {
+      suppressionRef.current = next;
+      setSuppression(next);
+    };
 
     if (bridge.getQueueState) {
       void bridge.getQueueState().then((initial) => {
         if (!mounted) {
           return;
+        }
+        if (!receivedLiveSuppression && initial.suppression) {
+          applySuppression(initial.suppression);
         }
         if (initial.alerts.length > 0) {
           setAlerts((prev) => {
@@ -76,7 +97,7 @@ export function SmallDotShell({
             }
             return sortAlertsByPriority(Array.from(byId.values()));
           });
-          if (!receivedLiveAlert && initial.expanded) {
+          if (!receivedLiveAlert && initial.expanded && !suppressionRef.current.isSuppressed) {
             setExpanded(true);
             setCurrentIndex(0);
           }
@@ -98,10 +119,18 @@ export function SmallDotShell({
             }
             return sortAlertsByPriority(Array.from(byId.values()));
           });
-          if (!receivedLiveAlert) {
+          if (!receivedLiveAlert && !suppressionRef.current.isSuppressed) {
             setExpanded(true);
             setCurrentIndex(0);
           }
+        }
+      });
+    }
+
+    if (bridge.getSuppressionState) {
+      void bridge.getSuppressionState().then((state) => {
+        if (mounted && !receivedLiveSuppression) {
+          applySuppression(state);
         }
       });
     }
@@ -148,8 +177,13 @@ export function SmallDotShell({
       setAlerts((prev) =>
         sortAlertsByPriority([incoming, ...prev.filter((a) => a.id !== incoming.id)]),
       );
-      setExpanded(true);
-      setCurrentIndex(0);
+      if (!suppressionRef.current.isSuppressed) {
+        setExpanded(true);
+        setCurrentIndex(0);
+        if (!bridge.onChimeRequested && !suppressionRef.current.chimeMuted) {
+          chimePlayerRef.current.play(incoming.kind);
+        }
+      }
     });
 
     const unsubDismissed = bridge.onAlertDismissed((alertId) => {
@@ -194,6 +228,21 @@ export function SmallDotShell({
       hotkeyActionHandlerRef.current(action);
     });
 
+    const unsubSuppression = bridge.onSuppressionChanged?.((next) => {
+      receivedLiveSuppression = true;
+      const wasSuppressed = suppressionRef.current.isSuppressed;
+      applySuppression(next);
+      if (next.isSuppressed && !wasSuppressed) {
+        setExpanded(false);
+      }
+    });
+
+    const unsubChime = bridge.onChimeRequested?.((kind) => {
+      if (!suppressionRef.current.isSuppressed && !suppressionRef.current.chimeMuted) {
+        chimePlayerRef.current.play(kind);
+      }
+    });
+
     return () => {
       mounted = false;
       unsubCreated();
@@ -204,6 +253,8 @@ export function SmallDotShell({
       unsubWorking?.();
       unsubHotkeyBindings?.();
       unsubHotkeyTriggered?.();
+      unsubSuppression?.();
+      unsubChime?.();
     };
   }, [bridge]);
 
@@ -293,6 +344,22 @@ export function SmallDotShell({
     setCurrentIndex(0);
     setExpanded(true);
     void bridge.expandCard?.();
+  };
+
+  const handleToggleMute = () => {
+    const nextMuted = !suppressionRef.current.chimeMuted;
+    const optimistic: SuppressionState = {
+      ...suppressionRef.current,
+      chimeMuted: nextMuted,
+    };
+    suppressionRef.current = optimistic;
+    setSuppression(optimistic);
+    if (bridge.setChimeMuted) {
+      void bridge.setChimeMuted(nextMuted).then((confirmed) => {
+        suppressionRef.current = confirmed;
+        setSuppression(confirmed);
+      });
+    }
   };
 
   hotkeyActionHandlerRef.current = (action: HotkeyAction) => {
@@ -466,6 +533,10 @@ export function SmallDotShell({
           status={dotStatus}
           unreadCount={alerts.length}
           isDragging={isDragging}
+          dndEnabled={suppression.dndEnabled}
+          fullscreenActive={suppression.fullscreenActive}
+          chimeMuted={suppression.chimeMuted}
+          onToggleMute={handleToggleMute}
           onClick={handleDotClick}
           onExpand={handleExpandFromDot}
           onPointerDown={handleDotPointerDown}

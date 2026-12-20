@@ -1,4 +1,6 @@
-use crate::model::{Alert, DotStatus, QueueState, Reply, WorkingStatus, WsEnvelope};
+use crate::model::{
+    Alert, AlertKind, DotStatus, QueueState, Reply, SuppressionState, WorkingStatus, WsEnvelope,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -24,11 +26,18 @@ pub enum BridgeEvent {
         working_count: usize,
     },
     WorkingStatusChanged(WorkingStatus),
+    ChimeRequested {
+        kind: AlertKind,
+    },
+    SuppressionChanged(SuppressionState),
 }
 
 struct StoreInner {
     alerts: Vec<Alert>,
     expanded: bool,
+    dnd_enabled: bool,
+    fullscreen_active: bool,
+    chime_muted: bool,
     http_working_sources: BTreeSet<String>,
     auto_collapse_duration: Duration,
     timer_generation: u64,
@@ -80,12 +89,21 @@ impl StoreInner {
         }
     }
 
+    fn is_suppressed(&self) -> bool {
+        self.dnd_enabled || self.fullscreen_active
+    }
+
+    fn suppression_state(&self) -> SuppressionState {
+        SuppressionState::new(self.dnd_enabled, self.fullscreen_active, self.chime_muted)
+    }
+
     fn snapshot(&self) -> QueueState {
         QueueState {
             alerts: self.alerts.clone(),
             expanded: self.expanded,
             dot_status: self.compute_dot_status(),
             working_count: self.working_count(),
+            suppression: self.suppression_state(),
         }
     }
 
@@ -113,11 +131,22 @@ impl AlertStore {
     }
 
     pub fn with_auto_collapse(channel_capacity: usize, auto_collapse_duration: Duration) -> Self {
+        Self::with_options(channel_capacity, auto_collapse_duration, false)
+    }
+
+    pub fn with_options(
+        channel_capacity: usize,
+        auto_collapse_duration: Duration,
+        chime_muted: bool,
+    ) -> Self {
         let (events, _) = broadcast::channel(channel_capacity);
         Self {
             inner: Arc::new(Mutex::new(StoreInner {
                 alerts: Vec::new(),
                 expanded: false,
+                dnd_enabled: false,
+                fullscreen_active: false,
+                chime_muted,
                 http_working_sources: BTreeSet::new(),
                 auto_collapse_duration,
                 timer_generation: 0,
@@ -283,6 +312,7 @@ impl AlertStore {
     fn push_locked(&self, inner: &mut StoreInner, alert: Alert) -> Alert {
         let prev_status = inner.status_tuple();
         let was_expanded = inner.expanded;
+        let suppressed = inner.is_suppressed();
 
         inner.alerts.retain(|existing| existing.id != alert.id);
         let insert_idx = inner
@@ -291,16 +321,67 @@ impl AlertStore {
             .position(|existing| existing.kind.priority() >= alert.kind.priority())
             .unwrap_or(inner.alerts.len());
         inner.alerts.insert(insert_idx, alert.clone());
-        inner.expanded = true;
 
         let _ = self.events.send(BridgeEvent::AlertCreated(alert.clone()));
-        if !was_expanded {
-            let _ = self.events.send(BridgeEvent::CardExpanded);
+
+        if !suppressed {
+            inner.expanded = true;
+            if !was_expanded {
+                let _ = self.events.send(BridgeEvent::CardExpanded);
+            }
+            self.sync_collapse_timer(inner);
+
+            if !inner.chime_muted {
+                let _ = self
+                    .events
+                    .send(BridgeEvent::ChimeRequested { kind: alert.kind });
+            }
         }
 
-        self.sync_collapse_timer(inner);
         self.emit_status_if_changed(inner, prev_status);
         alert
+    }
+
+    pub async fn suppression_state(&self) -> SuppressionState {
+        self.inner.lock().await.suppression_state()
+    }
+
+    pub async fn set_dnd_enabled(&self, enabled: bool) -> SuppressionState {
+        let mut inner = self.inner.lock().await;
+        let prev = inner.suppression_state();
+        inner.dnd_enabled = enabled;
+        self.apply_suppression_transition(&mut inner, prev)
+    }
+
+    pub async fn set_fullscreen_active(&self, active: bool) -> SuppressionState {
+        let mut inner = self.inner.lock().await;
+        let prev = inner.suppression_state();
+        inner.fullscreen_active = active;
+        self.apply_suppression_transition(&mut inner, prev)
+    }
+
+    pub async fn set_chime_muted(&self, muted: bool) -> SuppressionState {
+        let mut inner = self.inner.lock().await;
+        let prev = inner.suppression_state();
+        inner.chime_muted = muted;
+        self.apply_suppression_transition(&mut inner, prev)
+    }
+
+    fn apply_suppression_transition(
+        &self,
+        inner: &mut StoreInner,
+        prev: SuppressionState,
+    ) -> SuppressionState {
+        let next = inner.suppression_state();
+        if next.is_suppressed && !prev.is_suppressed && inner.expanded {
+            inner.cancel_collapse_timer();
+            inner.expanded = false;
+            let _ = self.events.send(BridgeEvent::CardCollapsed);
+        }
+        if next != prev {
+            let _ = self.events.send(BridgeEvent::SuppressionChanged(next));
+        }
+        next
     }
 
     pub async fn set_session_agent_activity(

@@ -3,9 +3,17 @@ use tauri::WebviewWindow;
 #[cfg(target_os = "windows")]
 mod platform {
     use tauri::WebviewWindow;
-    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::Foundation::{HWND, RECT, S_OK};
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
+    use windows_sys::Win32::UI::Shell::{
+        SHQueryUserNotificationState, QUERY_USER_NOTIFICATION_STATE, QUNS_BUSY,
+        QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+        GetDesktopWindow, GetForegroundWindow, GetShellWindow, GetWindowLongPtrW, GetWindowRect,
+        IsWindowVisible, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
         GWL_EXSTYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
         SW_SHOWNOACTIVATE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     };
@@ -91,6 +99,54 @@ mod platform {
         }
         let _ = window.set_focus();
     }
+
+    /// Detects whether a full-screen application, presentation, or borderless full-screen video
+    /// is currently active on the foreground monitor.
+    pub fn is_fullscreen_app_active(window: &WebviewWindow) -> bool {
+        unsafe {
+            let mut state: QUERY_USER_NOTIFICATION_STATE = 0;
+            if SHQueryUserNotificationState(&mut state) == S_OK
+                && (state == QUNS_BUSY
+                    || state == QUNS_RUNNING_D3D_FULL_SCREEN
+                    || state == QUNS_PRESENTATION_MODE)
+            {
+                return true;
+            }
+
+            let fg = GetForegroundWindow();
+            if fg.is_null() {
+                return false;
+            }
+            if Some(fg) == raw_hwnd(window) {
+                return false;
+            }
+            if fg == GetDesktopWindow() || fg == GetShellWindow() || IsWindowVisible(fg) == 0 {
+                return false;
+            }
+
+            let mut win_rect: RECT = std::mem::zeroed();
+            if GetWindowRect(fg, &mut win_rect) == 0 {
+                return false;
+            }
+
+            let monitor = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+            if monitor.is_null() {
+                return false;
+            }
+
+            let mut monitor_info: MONITORINFO = std::mem::zeroed();
+            monitor_info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+            if GetMonitorInfoW(monitor, &mut monitor_info) == 0 {
+                return false;
+            }
+
+            let mon = monitor_info.rcMonitor;
+            win_rect.left <= mon.left
+                && win_rect.top <= mon.top
+                && win_rect.right >= mon.right
+                && win_rect.bottom >= mon.bottom
+        }
+    }
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -108,6 +164,10 @@ mod platform {
     pub fn focus_for_interaction(window: &WebviewWindow) {
         let _ = window.set_focus();
     }
+
+    pub fn is_fullscreen_app_active(_window: &WebviewWindow) -> bool {
+        false
+    }
 }
 
 pub fn apply_non_activating_overlay(window: &WebviewWindow) {
@@ -124,4 +184,8 @@ pub fn move_without_activating(window: &WebviewWindow, x: i32, y: i32) {
 
 pub fn focus_for_interaction(window: &WebviewWindow) {
     platform::focus_for_interaction(window);
+}
+
+pub fn is_fullscreen_app_active(window: &WebviewWindow) -> bool {
+    platform::is_fullscreen_app_active(window)
 }

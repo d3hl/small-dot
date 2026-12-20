@@ -1,5 +1,6 @@
 import type {
   Alert,
+  AlertKind,
   BridgeSettings,
   BridgeSettingsSaveResult,
   BridgeSettingsUpdate,
@@ -9,6 +10,7 @@ import type {
   QueueState,
   Reply,
   ReplyResult,
+  SuppressionState,
   WorkingStatus,
 } from '@small-dot/protocol';
 import { invoke } from '@tauri-apps/api/core';
@@ -44,6 +46,9 @@ export interface DesktopBridge {
   getHotkeyBindings?(): Promise<HotkeyBindings>;
   updateHotkeyBindings?(bindings: HotkeyBindings): Promise<HotkeyBindings>;
   syncActiveCardHotkeys?(expanded: boolean, choiceCount: number): Promise<void>;
+  getSuppressionState?(): Promise<SuppressionState>;
+  setDndEnabled?(enabled: boolean): Promise<SuppressionState>;
+  setChimeMuted?(muted: boolean): Promise<SuppressionState>;
   onAlertCreated(listener: (alert: Alert) => void): Unsubscribe;
   onAlertDismissed(listener: (alertId: string) => void): Unsubscribe;
   onCardExpanded?(listener: () => void): Unsubscribe;
@@ -53,6 +58,8 @@ export interface DesktopBridge {
   onBridgeSettingsUpdated?(listener: (settings: BridgeSettings) => void): Unsubscribe;
   onHotkeyTriggered?(listener: (action: HotkeyAction) => void): Unsubscribe;
   onHotkeyBindingsUpdated?(listener: (bindings: HotkeyBindings) => void): Unsubscribe;
+  onSuppressionChanged?(listener: (state: SuppressionState) => void): Unsubscribe;
+  onChimeRequested?(listener: (kind: AlertKind) => void): Unsubscribe;
 }
 
 function subscribeEvent<T>(eventName: string, listener: (payload: T) => void): Unsubscribe {
@@ -177,6 +184,18 @@ export function createTauriBridge(): DesktopBridge {
       await invoke<void>('sync_active_card_hotkeys', { expanded, choiceCount });
     },
 
+    async getSuppressionState() {
+      return invoke<SuppressionState>('get_suppression_state');
+    },
+
+    async setDndEnabled(enabled: boolean) {
+      return invoke<SuppressionState>('set_dnd_enabled', { enabled });
+    },
+
+    async setChimeMuted(muted: boolean) {
+      return invoke<SuppressionState>('set_chime_muted', { muted });
+    },
+
     onAlertCreated(listener) {
       return subscribeEvent<Alert>('alert:created', listener);
     },
@@ -217,6 +236,16 @@ export function createTauriBridge(): DesktopBridge {
 
     onHotkeyBindingsUpdated(listener) {
       return subscribeEvent<HotkeyBindings>('hotkeys:updated', listener);
+    },
+
+    onSuppressionChanged(listener) {
+      return subscribeEvent<SuppressionState>('suppression:changed', listener);
+    },
+
+    onChimeRequested(listener) {
+      return subscribeEvent<{ kind: AlertKind }>('chime:play', (payload) => {
+        listener(payload.kind);
+      });
     },
   };
 }
