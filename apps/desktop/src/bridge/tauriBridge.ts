@@ -1,5 +1,8 @@
 import type {
   Alert,
+  BridgeSettings,
+  BridgeSettingsSaveResult,
+  BridgeSettingsUpdate,
   DotStatus,
   HotkeyAction,
   HotkeyBindings,
@@ -35,6 +38,9 @@ export interface DesktopBridge {
   setWindowPosition(x: number, y: number): Promise<void>;
   saveDotPlacement(placement: DotPlacement): Promise<void>;
   focusOverlayWindow(): Promise<void>;
+  getBridgeSettings?(): Promise<BridgeSettings>;
+  updateBridgeSettings?(update: BridgeSettingsUpdate): Promise<BridgeSettingsSaveResult>;
+  rotateBearerToken?(): Promise<BridgeSettings>;
   getHotkeyBindings?(): Promise<HotkeyBindings>;
   updateHotkeyBindings?(bindings: HotkeyBindings): Promise<HotkeyBindings>;
   syncActiveCardHotkeys?(expanded: boolean, choiceCount: number): Promise<void>;
@@ -44,6 +50,7 @@ export interface DesktopBridge {
   onCardCollapsed?(listener: () => void): Unsubscribe;
   onDotStatusChanged?(listener: (event: DotStatusEvent) => void): Unsubscribe;
   onWorkingStatusChanged?(listener: (status: WorkingStatus) => void): Unsubscribe;
+  onBridgeSettingsUpdated?(listener: (settings: BridgeSettings) => void): Unsubscribe;
   onHotkeyTriggered?(listener: (action: HotkeyAction) => void): Unsubscribe;
   onHotkeyBindingsUpdated?(listener: (bindings: HotkeyBindings) => void): Unsubscribe;
 }
@@ -146,6 +153,18 @@ export function createTauriBridge(): DesktopBridge {
       await invoke<void>('focus_overlay_window');
     },
 
+    async getBridgeSettings() {
+      return invoke<BridgeSettings>('get_bridge_settings');
+    },
+
+    async updateBridgeSettings(update: BridgeSettingsUpdate) {
+      return invoke<BridgeSettingsSaveResult>('update_bridge_settings', { update });
+    },
+
+    async rotateBearerToken() {
+      return invoke<BridgeSettings>('rotate_bearer_token');
+    },
+
     async getHotkeyBindings() {
       return invoke<HotkeyBindings>('get_hotkey_bindings');
     },
@@ -186,6 +205,10 @@ export function createTauriBridge(): DesktopBridge {
 
     onWorkingStatusChanged(listener) {
       return subscribeEvent<WorkingStatus>('agent:working', listener);
+    },
+
+    onBridgeSettingsUpdated(listener) {
+      return subscribeEvent<BridgeSettings>('settings:updated', listener);
     },
 
     onHotkeyTriggered(listener) {

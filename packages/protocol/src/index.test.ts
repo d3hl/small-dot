@@ -1,17 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_AUTO_COLLAPSE_MS,
+  DEFAULT_BRIDGE_HOST,
+  DEFAULT_BRIDGE_PORT,
   DEFAULT_HOTKEY_BINDINGS,
   alertKindSchema,
   alertSchema,
+  bridgeSettingsSaveResultSchema,
+  bridgeSettingsSchema,
+  bridgeSettingsUpdateSchema,
   dotStatusSchema,
   hotkeyActionSchema,
   hotkeyBindingsSchema,
   isStickyAlertKind,
+  normalizeHotkeyAccelerator,
   queueStateSchema,
   replyResultSchema,
   replySchema,
   sortAlertsByPriority,
+  validateBindHost,
+  validateHotkeyBindings,
+  validatePort,
   webhookAlertPayloadSchema,
   workingStatusSchema,
   wsEnvelopeSchema,
@@ -173,5 +182,55 @@ describe('@small-dot/protocol', () => {
     expect(hotkeyActionSchema.parse({ type: 'dismiss' })).toEqual({ type: 'dismiss' });
     expect(hotkeyActionSchema.parse({ type: 'focus_reply' })).toEqual({ type: 'focus_reply' });
     expect(hotkeyActionSchema.safeParse({ type: 'quick_choice', index: 4 }).success).toBe(false);
+  });
+
+  it('validates BridgeSettings schemas, bind host/port, and live hotkey bindings', () => {
+    expect(DEFAULT_BRIDGE_HOST).toBe('127.0.0.1');
+    expect(DEFAULT_BRIDGE_PORT).toBe(19420);
+
+    const parsed = bridgeSettingsSchema.parse({
+      bindHost: '127.0.0.1',
+      port: 19420,
+      bearerToken: 'abcdef0123456789abcdef0123456789',
+      allowUnauthenticatedLocalhost: false,
+    });
+    expect(parsed.port).toBe(19420);
+
+    const update = bridgeSettingsUpdateSchema.parse({
+      bindHost: '0.0.0.0',
+      port: 20420,
+      allowUnauthenticatedLocalhost: true,
+    });
+    expect(update.allowUnauthenticatedLocalhost).toBe(true);
+
+    const saveResult = bridgeSettingsSaveResultSchema.parse({
+      settings: parsed,
+      restartRequired: true,
+    });
+    expect(saveResult.restartRequired).toBe(true);
+
+    expect(validateBindHost('127.0.0.1')).toBeNull();
+    expect(validateBindHost('0.0.0.0')).toBeNull();
+    expect(validateBindHost('100.64.0.12')).toBeNull();
+    expect(validateBindHost('::1')).toBeNull();
+    expect(validateBindHost('localhost')).toBeNull();
+    expect(validateBindHost('not-an-ip')).not.toBeNull();
+    expect(validateBindHost('999.0.0.1')).not.toBeNull();
+
+    expect(validatePort(19420)).toBeNull();
+    expect(validatePort(0)).not.toBeNull();
+    expect(validatePort(70000)).not.toBeNull();
+
+    expect(normalizeHotkeyAccelerator('ctrl + alt + x')).toEqual({
+      ok: true,
+      normalized: 'Ctrl+Alt+X',
+    });
+    expect(normalizeHotkeyAccelerator('X').ok).toBe(false);
+
+    const dupErrors = validateHotkeyBindings({
+      ...DEFAULT_HOTKEY_BINDINGS,
+      dismiss: 'ctrl+alt+1',
+    });
+    expect(dupErrors.dismiss).toMatch(/duplicate/i);
   });
 });
