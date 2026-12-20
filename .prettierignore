@@ -4,3 +4,5 @@ target
 pnpm-lock.yaml
 Cargo.lock
 .orca
+.release-please-manifest.json
+CHANGELOG.md
