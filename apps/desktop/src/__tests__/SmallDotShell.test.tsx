@@ -1,7 +1,10 @@
 import {
   DEFAULT_AUTO_COLLAPSE_MS,
+  DEFAULT_HOTKEY_BINDINGS,
   type Alert,
   type DotStatus,
+  type HotkeyAction,
+  type HotkeyBindings,
   type QueueState,
   type Reply,
   type ReplyResult,
@@ -43,6 +46,7 @@ interface StubBridgeOptions {
   initialAlerts?: Alert[];
   initialState?: Partial<QueueState>;
   initialWorkingStatus?: WorkingStatus;
+  initialHotkeys?: HotkeyBindings;
   placementContext?: PlacementContext;
   onSubmitReply?: (reply: Reply) => Promise<ReplyResult>;
   onJumpToAlert?: (alertId: string) => Promise<ReplyResult>;
@@ -53,6 +57,7 @@ function createStubBridge(options: StubBridgeOptions = {}) {
     initialAlerts = [],
     initialState,
     initialWorkingStatus = { working: false, workingSourceIds: [] },
+    initialHotkeys = DEFAULT_HOTKEY_BINDINGS,
     placementContext = DEFAULT_PLACEMENT_CONTEXT,
   } = options;
   const createdListeners = new Set<(alert: Alert) => void>();
@@ -61,6 +66,8 @@ function createStubBridge(options: StubBridgeOptions = {}) {
   const expandedListeners = new Set<() => void>();
   const statusListeners = new Set<(event: DotStatusEvent) => void>();
   const workingListeners = new Set<(status: WorkingStatus) => void>();
+  const hotkeyTriggeredListeners = new Set<(action: HotkeyAction) => void>();
+  const hotkeyBindingsListeners = new Set<(bindings: HotkeyBindings) => void>();
 
   const dismissAlert = vi.fn(async (alertId: string) => {
     for (const listener of dismissedListeners) {
@@ -81,6 +88,14 @@ function createStubBridge(options: StubBridgeOptions = {}) {
   const setWindowPosition = vi.fn(async (_x: number, _y: number) => {});
   const saveDotPlacement = vi.fn(async () => {});
   const focusOverlayWindow = vi.fn(async () => {});
+  const getHotkeyBindings = vi.fn(async () => initialHotkeys);
+  const updateHotkeyBindings = vi.fn(async (bindings: HotkeyBindings) => {
+    for (const listener of hotkeyBindingsListeners) {
+      listener(bindings);
+    }
+    return bindings;
+  });
+  const syncActiveCardHotkeys = vi.fn(async (_expanded: boolean, _choiceCount: number) => {});
 
   const submitReply = vi.fn(async (reply: Reply): Promise<ReplyResult> => {
     if (options.onSubmitReply) {
@@ -118,6 +133,9 @@ function createStubBridge(options: StubBridgeOptions = {}) {
     setWindowPosition,
     saveDotPlacement,
     focusOverlayWindow,
+    getHotkeyBindings,
+    updateHotkeyBindings,
+    syncActiveCardHotkeys,
     onAlertCreated(listener) {
       createdListeners.add(listener);
       return () => {
@@ -154,6 +172,18 @@ function createStubBridge(options: StubBridgeOptions = {}) {
         workingListeners.delete(listener);
       };
     },
+    onHotkeyTriggered(listener) {
+      hotkeyTriggeredListeners.add(listener);
+      return () => {
+        hotkeyTriggeredListeners.delete(listener);
+      };
+    },
+    onHotkeyBindingsUpdated(listener) {
+      hotkeyBindingsListeners.add(listener);
+      return () => {
+        hotkeyBindingsListeners.delete(listener);
+      };
+    },
   };
 
   return {
@@ -167,6 +197,9 @@ function createStubBridge(options: StubBridgeOptions = {}) {
     setWindowPosition,
     saveDotPlacement,
     focusOverlayWindow,
+    getHotkeyBindings,
+    updateHotkeyBindings,
+    syncActiveCardHotkeys,
     emitAlertCreated(alert: Alert) {
       for (const listener of createdListeners) {
         listener(alert);
@@ -185,6 +218,16 @@ function createStubBridge(options: StubBridgeOptions = {}) {
     emitWorkingStatus(status: WorkingStatus) {
       for (const listener of workingListeners) {
         listener(status);
+      }
+    },
+    emitHotkeyTriggered(action: HotkeyAction) {
+      for (const listener of hotkeyTriggeredListeners) {
+        listener(action);
+      }
+    },
+    emitHotkeyBindingsUpdated(bindings: HotkeyBindings) {
+      for (const listener of hotkeyBindingsListeners) {
+        listener(bindings);
       }
     },
   };
@@ -737,5 +780,134 @@ describe('SmallDotShell (Seam 3 — Dot & Card UI at Tauri IPC boundary)', () =>
 
     fireEvent.pointerDown(card, { pointerId: 1, button: 0 });
     expect(focusOverlayWindow).toHaveBeenCalledTimes(1);
+  });
+
+  it('displays configured shortcut badges on the Card and updates them immediately when keybindings change', async () => {
+    const { bridge, emitAlertCreated, emitHotkeyBindingsUpdated } = createStubBridge();
+    render(<SmallDotShell bridge={bridge} />);
+
+    act(() => {
+      emitAlertCreated({
+        id: 'alert-hotkey-badges',
+        kind: 'input_needed',
+        source: { id: 'orca:claude', name: 'Claude', kind: 'orca_agent' },
+        message: 'Pick an option:',
+        choices: [
+          { id: 'c1', label: 'Staging', value: '1' },
+          { id: 'c2', label: 'Production', value: '2' },
+        ],
+        createdAt: '2026-12-20T09:20:00Z',
+      });
+    });
+
+    await screen.findByTestId('small-dot-card');
+
+    // Default bindings appear in shortcut badges
+    expect(screen.getByRole('button', { name: /ctrl\+alt\+1.*staging/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /ctrl\+alt\+2.*production/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /dismiss alert/i })).toHaveAttribute(
+      'title',
+      expect.stringContaining('Ctrl+Alt+X'),
+    );
+    expect(screen.getByPlaceholderText(/ctrl\+alt\+r/i)).toBeInTheDocument();
+
+    // Runtime keybinding update refreshes badges immediately without remounting
+    act(() => {
+      emitHotkeyBindingsUpdated({
+        quickChoices: ['Ctrl+Shift+1', 'Ctrl+Shift+2', 'Ctrl+Shift+3', 'Ctrl+Shift+4'],
+        dismiss: 'Alt+Shift+D',
+        focusReply: 'Ctrl+Shift+R',
+      });
+    });
+
+    expect(screen.getByRole('button', { name: /ctrl\+shift\+1.*staging/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /ctrl\+shift\+2.*production/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /dismiss alert/i })).toHaveAttribute(
+      'title',
+      expect.stringContaining('Alt+Shift+D'),
+    );
+    expect(screen.getByPlaceholderText(/ctrl\+shift\+r/i)).toBeInTheDocument();
+  });
+
+  it('dispatches quick-choice, dismiss, and focus-reply hotkey actions and syncs active Card choice count', async () => {
+    const {
+      bridge,
+      submitReply,
+      dismissAlert,
+      expandCard,
+      focusOverlayWindow,
+      syncActiveCardHotkeys,
+      emitAlertCreated,
+      emitCardCollapsed,
+      emitHotkeyTriggered,
+    } = createStubBridge();
+
+    render(<SmallDotShell bridge={bridge} />);
+
+    // Push an input_needed Alert with 2 quick choices
+    act(() => {
+      emitAlertCreated({
+        id: 'alert-hotkey-1',
+        kind: 'input_needed',
+        source: { id: 'orca:claude', name: 'Claude', kind: 'orca_agent' },
+        message: 'Choose environment:',
+        choices: [
+          { id: 'c1', label: 'Staging', value: 'staging' },
+          { id: 'c2', label: 'Production', value: 'production' },
+        ],
+        createdAt: '2026-12-20T09:25:00Z',
+      });
+    });
+
+    await screen.findByTestId('small-dot-card');
+    await waitFor(() => expect(syncActiveCardHotkeys).toHaveBeenLastCalledWith(true, 2));
+
+    // Trigger quick_choice index 1 -> submits 2nd choice Reply and resolves Alert
+    await act(async () => {
+      emitHotkeyTriggered({ type: 'quick_choice', index: 1 });
+    });
+
+    expect(submitReply).toHaveBeenCalledWith({
+      alertId: 'alert-hotkey-1',
+      text: 'production',
+      choiceId: 'c2',
+    });
+    expect(screen.queryByTestId('small-dot-card')).not.toBeInTheDocument();
+    await waitFor(() => expect(syncActiveCardHotkeys).toHaveBeenLastCalledWith(false, 0));
+
+    // Push another input_needed Alert, then collapse it so we can test FocusReply expanding + focusing
+    act(() => {
+      emitAlertCreated({
+        id: 'alert-hotkey-2',
+        kind: 'input_needed',
+        source: { id: 'orca:claude', name: 'Claude', kind: 'orca_agent' },
+        message: 'What should I name the PR?',
+        createdAt: '2026-12-20T09:26:00Z',
+      });
+    });
+    await screen.findByTestId('small-dot-card');
+
+    act(() => {
+      emitCardCollapsed();
+    });
+    expect(screen.queryByTestId('small-dot-card')).not.toBeInTheDocument();
+
+    // Trigger focus_reply while collapsed -> expands Card, focuses overlay window, and focuses Reply input
+    act(() => {
+      emitHotkeyTriggered({ type: 'focus_reply' });
+    });
+
+    expect(expandCard).toHaveBeenCalled();
+    expect(focusOverlayWindow).toHaveBeenCalled();
+    const replyInput = await screen.findByLabelText(/reply text/i);
+    await waitFor(() => expect(replyInput).toHaveFocus());
+
+    // Trigger dismiss hotkey -> dismisses active Alert and collapses back to Dot
+    act(() => {
+      emitHotkeyTriggered({ type: 'dismiss' });
+    });
+
+    expect(dismissAlert).toHaveBeenCalledWith('alert-hotkey-2');
+    expect(screen.queryByTestId('small-dot-card')).not.toBeInTheDocument();
   });
 });

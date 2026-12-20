@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_AUTO_COLLAPSE_MS,
+  DEFAULT_HOTKEY_BINDINGS,
   alertKindSchema,
   alertSchema,
   dotStatusSchema,
+  hotkeyActionSchema,
+  hotkeyBindingsSchema,
   isStickyAlertKind,
   queueStateSchema,
   replyResultSchema,
@@ -154,5 +157,21 @@ describe('@small-dot/protocol', () => {
     });
     expect(working.working).toBe(true);
     expect(working.workingSourceIds).toEqual(['src-1']);
+  });
+
+  it('validates default HotkeyBindings and HotkeyAction payloads', () => {
+    expect(hotkeyBindingsSchema.parse(DEFAULT_HOTKEY_BINDINGS)).toEqual({
+      quickChoices: ['Ctrl+Alt+1', 'Ctrl+Alt+2', 'Ctrl+Alt+3', 'Ctrl+Alt+4'],
+      dismiss: 'Ctrl+Alt+X',
+      focusReply: 'Ctrl+Alt+R',
+    });
+
+    expect(hotkeyActionSchema.parse({ type: 'quick_choice', index: 0 })).toEqual({
+      type: 'quick_choice',
+      index: 0,
+    });
+    expect(hotkeyActionSchema.parse({ type: 'dismiss' })).toEqual({ type: 'dismiss' });
+    expect(hotkeyActionSchema.parse({ type: 'focus_reply' })).toEqual({ type: 'focus_reply' });
+    expect(hotkeyActionSchema.safeParse({ type: 'quick_choice', index: 4 }).success).toBe(false);
   });
 });
