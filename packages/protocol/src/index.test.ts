@@ -4,11 +4,13 @@ import {
   DEFAULT_BRIDGE_HOST,
   DEFAULT_BRIDGE_PORT,
   DEFAULT_HOTKEY_BINDINGS,
+  DEFAULT_SUPPRESSION_STATE,
   alertKindSchema,
   alertSchema,
   bridgeSettingsSaveResultSchema,
   bridgeSettingsSchema,
   bridgeSettingsUpdateSchema,
+  chimeEventSchema,
   dotStatusSchema,
   hotkeyActionSchema,
   hotkeyBindingsSchema,
@@ -18,6 +20,7 @@ import {
   replyResultSchema,
   replySchema,
   sortAlertsByPriority,
+  suppressionStateSchema,
   validateBindHost,
   validateHotkeyBindings,
   validatePort,
@@ -232,5 +235,34 @@ describe('@small-dot/protocol', () => {
       dismiss: 'ctrl+alt+1',
     });
     expect(dupErrors.dismiss).toMatch(/duplicate/i);
+  });
+
+  it('validates SuppressionState, ChimeEvent, and QueueState with suppression', () => {
+    expect(DEFAULT_SUPPRESSION_STATE).toEqual({
+      dndEnabled: false,
+      fullscreenActive: false,
+      isSuppressed: false,
+      chimeMuted: false,
+    });
+
+    const suppression = suppressionStateSchema.parse({
+      dndEnabled: true,
+      fullscreenActive: false,
+      isSuppressed: true,
+      chimeMuted: true,
+    });
+    expect(suppression.isSuppressed).toBe(true);
+
+    const chime = chimeEventSchema.parse({ kind: 'input_needed' });
+    expect(chime.kind).toBe('input_needed');
+
+    const queue = queueStateSchema.parse({
+      alerts: [],
+      expanded: false,
+      dotStatus: 'idle',
+      workingCount: 0,
+      suppression,
+    });
+    expect(queue.suppression?.dndEnabled).toBe(true);
   });
 });

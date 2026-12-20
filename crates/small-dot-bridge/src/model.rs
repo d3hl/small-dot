@@ -73,6 +73,26 @@ pub enum DotStatus {
     UnreadAlert,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SuppressionState {
+    pub dnd_enabled: bool,
+    pub fullscreen_active: bool,
+    pub is_suppressed: bool,
+    pub chime_muted: bool,
+}
+
+impl SuppressionState {
+    pub fn new(dnd_enabled: bool, fullscreen_active: bool, chime_muted: bool) -> Self {
+        Self {
+            dnd_enabled,
+            fullscreen_active,
+            is_suppressed: dnd_enabled || fullscreen_active,
+            chime_muted,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QueueState {
@@ -80,6 +100,8 @@ pub struct QueueState {
     pub expanded: bool,
     pub dot_status: DotStatus,
     pub working_count: usize,
+    #[serde(default)]
+    pub suppression: SuppressionState,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

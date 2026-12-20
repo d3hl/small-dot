@@ -34,6 +34,8 @@ pub struct BridgeSettings {
     pub port: u16,
     pub bearer_token: String,
     pub allow_unauthenticated_localhost: bool,
+    #[serde(default)]
+    pub chime_muted: bool,
 }
 
 impl BridgeSettings {
@@ -43,6 +45,7 @@ impl BridgeSettings {
             port: DEFAULT_BIND_PORT,
             bearer_token: generate_bearer_token(),
             allow_unauthenticated_localhost: false,
+            chime_muted: false,
         }
     }
 
@@ -68,6 +71,7 @@ impl BridgeSettings {
             port: self.port,
             bearer_token,
             allow_unauthenticated_localhost: self.allow_unauthenticated_localhost,
+            chime_muted: self.chime_muted,
         })
     }
 }

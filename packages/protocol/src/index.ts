@@ -110,11 +110,32 @@ export const DEFAULT_AUTO_COLLAPSE_MS = 8_000;
 export const dotStatusSchema = z.enum(['idle', 'working', 'unread_alert']);
 export type DotStatus = z.infer<typeof dotStatusSchema>;
 
+export const suppressionStateSchema = z.object({
+  dndEnabled: z.boolean(),
+  fullscreenActive: z.boolean(),
+  isSuppressed: z.boolean(),
+  chimeMuted: z.boolean(),
+});
+export type SuppressionState = z.infer<typeof suppressionStateSchema>;
+
+export const DEFAULT_SUPPRESSION_STATE: SuppressionState = {
+  dndEnabled: false,
+  fullscreenActive: false,
+  isSuppressed: false,
+  chimeMuted: false,
+};
+
+export const chimeEventSchema = z.object({
+  kind: alertKindSchema,
+});
+export type ChimeEvent = z.infer<typeof chimeEventSchema>;
+
 export const queueStateSchema = z.object({
   alerts: z.array(alertSchema),
   expanded: z.boolean(),
   dotStatus: dotStatusSchema,
   workingCount: z.number().int().nonnegative(),
+  suppression: suppressionStateSchema.optional(),
 });
 export type QueueState = z.infer<typeof queueStateSchema>;
 
@@ -158,6 +179,7 @@ export const bridgeSettingsSchema = z.object({
   port: z.number().int().min(1).max(65535),
   bearerToken: nonEmptyTrimmedString,
   allowUnauthenticatedLocalhost: z.boolean(),
+  chimeMuted: z.boolean().optional(),
 });
 export type BridgeSettings = z.infer<typeof bridgeSettingsSchema>;
 
