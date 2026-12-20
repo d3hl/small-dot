@@ -1,6 +1,9 @@
 import type { Alert, DotStatus, QueueState } from '@small-dot/protocol';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import type { DotPlacement, PlacementContext } from '../placement/topEdgePlacement';
+
+export type { DotPlacement, MonitorBounds, PlacementContext, SnappedPosition } from '../placement/topEdgePlacement';
 
 export type Unsubscribe = () => void;
 
@@ -16,6 +19,10 @@ export interface DesktopBridge {
   dismissAlert(alertId: string): Promise<void>;
   expandCard?(): Promise<void>;
   collapseCard?(): Promise<void>;
+  getPlacementContext(): Promise<PlacementContext>;
+  setWindowPosition(x: number, y: number): Promise<void>;
+  saveDotPlacement(placement: DotPlacement): Promise<void>;
+  focusOverlayWindow(): Promise<void>;
   onAlertCreated(listener: (alert: Alert) => void): Unsubscribe;
   onAlertDismissed(listener: (alertId: string) => void): Unsubscribe;
   onCardExpanded?(listener: () => void): Unsubscribe;
@@ -65,6 +72,22 @@ export function createTauriBridge(): DesktopBridge {
 
     async collapseCard() {
       await invoke<boolean>('collapse_card');
+    },
+
+    async getPlacementContext() {
+      return invoke<PlacementContext>('get_placement_context');
+    },
+
+    async setWindowPosition(x: number, y: number) {
+      await invoke<void>('set_window_position', { x, y });
+    },
+
+    async saveDotPlacement(placement: DotPlacement) {
+      await invoke<void>('save_dot_placement', { placement });
+    },
+
+    async focusOverlayWindow() {
+      await invoke<void>('focus_overlay_window');
     },
 
     onAlertCreated(listener) {
