@@ -93,6 +93,15 @@ Configure these plugin settings in Orca:
 | `bridgeUrl`   | WebSocket URL of the Small Dot bridge              | `ws://127.0.0.1:19420/ws`     |
 | `bearerToken` | Shared bearer token from Small Dot's tray settings | _(required for non-loopback)_ |
 
+On headless Orca servers where plugin settings aren't editable in the UI, the plugin falls back to environment variables (`SMALL_DOT_BRIDGE_URL`, `SMALL_DOT_BEARER_TOKEN`) or `~/.config/small-dot/bridge.json` (override with `SMALL_DOT_CONFIG_PATH` or `XDG_CONFIG_HOME`):
+
+```json
+{
+  "bridgeUrl": "ws://127.0.0.1:19420/ws",
+  "bearerToken": "YOUR_TOKEN"
+}
+```
+
 ### Remote Orca hosts (Linux / macOS)
 
 If Orca runs on a different machine than Windows, give it outbound access to the Windows bridge using one of:

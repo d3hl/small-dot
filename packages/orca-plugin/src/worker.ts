@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import path from "node:path";
 import WebSocket from "ws";
 import type { OrcaWorkerApi, PluginEvents } from "orca/worker";
 import {
@@ -40,11 +43,47 @@ interface BridgeConfig {
 
 type AgentStatusChangedEvent = PluginEvents["agent.status.changed"];
 
+async function readFallbackConfigFile(): Promise<Partial<BridgeConfig>> {
+  const configPath =
+    process.env.SMALL_DOT_CONFIG_PATH?.trim() ||
+    path.join(
+      process.env.XDG_CONFIG_HOME?.trim() || path.join(homedir(), ".config"),
+      "small-dot",
+      "bridge.json"
+    );
+
+  try {
+    const raw = await readFile(configPath, "utf8");
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") {
+      return {};
+    }
+    const obj = parsed as Record<string, unknown>;
+    const result: Partial<BridgeConfig> = {};
+    if (typeof obj.bridgeUrl === "string" && obj.bridgeUrl.trim().length > 0) {
+      result.bridgeUrl = obj.bridgeUrl.trim();
+    }
+    if (
+      typeof obj.bearerToken === "string" &&
+      obj.bearerToken.trim().length > 0
+    ) {
+      result.bearerToken = obj.bearerToken.trim();
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
 async function loadBridgeConfig(orca: OrcaWorkerApi): Promise<BridgeConfig> {
   const { settings } = await orca.host.call("settings.get");
+  const fileConfig = await readFallbackConfigFile();
+
   const rawUrl =
     typeof settings.bridgeUrl === "string" ? settings.bridgeUrl.trim() : "";
-  const bridgeUrl = rawUrl.length > 0 ? rawUrl : DEFAULT_BRIDGE_URL;
+  const envUrl = process.env.SMALL_DOT_BRIDGE_URL?.trim() ?? "";
+  const bridgeUrl =
+    rawUrl || envUrl || fileConfig.bridgeUrl || DEFAULT_BRIDGE_URL;
 
   let bearerToken = "";
   try {
@@ -53,11 +92,17 @@ async function loadBridgeConfig(orca: OrcaWorkerApi): Promise<BridgeConfig> {
       bearerToken = secret.value.trim();
     }
   } catch {
-    // Headless Linux or unavailable keyring falls back to settings.
+    // Headless Linux or unavailable keyring falls back to settings/env/config file.
   }
 
   if (bearerToken.length === 0 && typeof settings.bearerToken === "string") {
     bearerToken = settings.bearerToken.trim();
+  }
+  if (bearerToken.length === 0) {
+    bearerToken =
+      process.env.SMALL_DOT_BEARER_TOKEN?.trim() ||
+      fileConfig.bearerToken ||
+      "";
   }
 
   return { bridgeUrl, bearerToken };
