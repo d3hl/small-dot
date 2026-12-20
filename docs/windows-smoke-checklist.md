@@ -56,3 +56,13 @@ Terminology follows [`GLOSSARY.md`](../GLOSSARY.md) (**Dot**, **Card**, **Alert*
 | Installer verified (`.exe` / `.msi`) |       |
 | Commit SHA / Tag                     |       |
 | Result (`PASS` / `FAIL`) & notes     |       |
+
+## Jump to a terminal on a paired Orca host
+
+On Windows, run `orca host list` and identify the paired environment that owns the terminal.
+Set `SMALL_DOT_ORCA_ENVIRONMENT` to its name or ID for the Small Dot process. For example,
+run `[Environment]::SetEnvironmentVariable('SMALL_DOT_ORCA_ENVIRONMENT', '<paired-environment>', 'User')`
+in PowerShell and relaunch Small Dot with the updated environment. The Windows Orca CLI
+(`orca.exe`) must be on PATH. Open the Windows Orca desktop, trigger an alert from a real
+terminal on that host, then click **Jump to Orca**. Confirm the Windows desktop shows that
+terminal. With the environment unset, Small Dot uses the source plugin's jump handler.
