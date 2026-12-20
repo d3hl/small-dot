@@ -217,6 +217,7 @@ const WS_THICKFRAME_FLAG: isize = 0x0004_0000;
 /// merely a normal maximized desktop window (which also covers `rcMonitor` when the
 /// Windows taskbar is auto-hidden).
 #[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn is_borderless_fullscreen_rect(
     win_left: i32,
     win_top: i32,
@@ -239,11 +240,7 @@ pub(crate) fn is_borderless_fullscreen_rect(
 
     let has_standard_frame = (window_style & WS_CAPTION_FLAG) == WS_CAPTION_FLAG
         || (window_style & WS_THICKFRAME_FLAG) != 0;
-    if is_zoomed && has_standard_frame {
-        return false;
-    }
-
-    true
+    !(is_zoomed && has_standard_frame)
 }
 
 #[cfg(test)]
