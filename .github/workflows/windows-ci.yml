@@ -77,8 +77,8 @@ jobs:
       - name: Verify generated Windows installer artifacts
         shell: pwsh
         run: |
-          $nsis = Get-ChildItem -Path "target/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue
-          $msi = Get-ChildItem -Path "target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue
+          $nsis = @(Get-ChildItem -Path "target/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue)
+          $msi = @(Get-ChildItem -Path "target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue)
 
           if (-not $nsis -or $nsis.Count -eq 0) {
             Write-Error "Expected at least one NSIS .exe installer under target/release/bundle/nsis"
