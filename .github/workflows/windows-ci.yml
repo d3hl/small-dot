@@ -17,6 +17,24 @@ concurrency:
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
 
 jobs:
+  release-please:
+    name: Release Please
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - name: Run release-please
+        id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
   windows-build-and-package:
     name: Build, Test & Package (Windows)
     runs-on: windows-latest
@@ -111,3 +129,35 @@ jobs:
             target/release/bundle/msi/*.msi
           if-no-files-found: error
           retention-days: 14
+
+  attach-release-assets:
+    name: Attach Windows Release Assets
+    needs: [release-please, windows-build-and-package]
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows installer artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: small-dot-windows-installers
+          path: dist-release
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: dist-release
+        run: |
+          sha256sum *.exe *.msi > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          gh release upload "$TAG_NAME" \
+            dist-release/*.exe \
+            dist-release/*.msi \
+            dist-release/SHA256SUMS.txt \
+            --clobber
