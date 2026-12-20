@@ -54,6 +54,9 @@ jobs:
       - name: Test TypeScript workspace packages
         run: pnpm --filter '!@small-dot/orca-plugin' test
 
+      - name: Run Orca plugin unit tests
+        run: pnpm --filter @small-dot/orca-plugin test:unit
+
       - name: Validate and test Orca plugin (if Orca CLI is installed)
         shell: pwsh
         run: |
@@ -62,7 +65,7 @@ jobs:
             pnpm --filter @small-dot/orca-plugin typecheck
             pnpm --filter @small-dot/orca-plugin test
           } else {
-            Write-Host "Skipping @small-dot/orca-plugin checks: 'orca' CLI is not installed on this runner."
+            Write-Host "Skipping Orca CLI plugin checks: 'orca' CLI is not installed on this runner."
           }
 
       - name: Run Rust workspace tests

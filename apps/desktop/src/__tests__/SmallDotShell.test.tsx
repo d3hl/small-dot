@@ -17,7 +17,12 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DesktopBridge, DotStatusEvent, PlacementContext } from '../bridge/tauriBridge';
-import { SmallDotShell } from '../components/SmallDotShell';
+import {
+  COLLAPSED_OVERLAY_SIZE,
+  EXPANDED_OVERLAY_SIZE,
+  SmallDotShell,
+} from '../components/SmallDotShell';
+import { createMockBridge } from '../test/mockBridge';
 
 const PRIMARY_MONITOR = {
   id: 'DISPLAY1',
@@ -94,6 +99,7 @@ function createStubBridge(options: StubBridgeOptions = {}) {
   });
   const getPlacementContext = vi.fn(async () => placementContext);
   const setWindowPosition = vi.fn(async (_x: number, _y: number) => {});
+  const resizeOverlayWindow = vi.fn(async (_width: number, _height: number) => {});
   const saveDotPlacement = vi.fn(async () => {});
   const focusOverlayWindow = vi.fn(async () => {});
   const getHotkeyBindings = vi.fn(async () => initialHotkeys);
@@ -144,7 +150,7 @@ function createStubBridge(options: StubBridgeOptions = {}) {
     return { ok: true };
   });
 
-  const bridge: DesktopBridge = {
+  const bridge: DesktopBridge = createMockBridge({
     getActiveAlerts: vi.fn(async () => initialAlerts),
     getQueueState: vi.fn(async () => ({
       alerts: initialAlerts,
@@ -162,6 +168,7 @@ function createStubBridge(options: StubBridgeOptions = {}) {
     jumpToAlert,
     getPlacementContext,
     setWindowPosition,
+    resizeOverlayWindow,
     saveDotPlacement,
     focusOverlayWindow,
     getHotkeyBindings,
@@ -230,7 +237,7 @@ function createStubBridge(options: StubBridgeOptions = {}) {
         chimeListeners.delete(listener);
       };
     },
-  };
+  });
 
   return {
     bridge,
@@ -241,6 +248,7 @@ function createStubBridge(options: StubBridgeOptions = {}) {
     jumpToAlert,
     getPlacementContext,
     setWindowPosition,
+    resizeOverlayWindow,
     saveDotPlacement,
     focusOverlayWindow,
     getHotkeyBindings,
@@ -1091,5 +1099,121 @@ describe('SmallDotShell (Seam 3 — Dot & Card UI at Tauri IPC boundary)', () =>
     });
     expect(screen.queryByTestId('small-dot-card')).not.toBeInTheDocument();
     expect(screen.getByTestId('dot-unread-badge')).toHaveTextContent('2');
+  });
+
+  it('resizes the overlay window cleanly between collapsed Dot and expanded Card bounds', async () => {
+    const { bridge, resizeOverlayWindow, emitAlertCreated, emitCardCollapsed } = createStubBridge();
+
+    render(<SmallDotShell bridge={bridge} />);
+
+    await waitFor(() =>
+      expect(resizeOverlayWindow).toHaveBeenLastCalledWith(
+        COLLAPSED_OVERLAY_SIZE.width,
+        COLLAPSED_OVERLAY_SIZE.height,
+      ),
+    );
+
+    act(() => {
+      emitAlertCreated({
+        id: 'alert-resize-1',
+        kind: 'input_needed',
+        source: { id: 'orca:claude', name: 'Claude', kind: 'orca_agent' },
+        message: 'Expand overlay window?',
+        createdAt: '2026-12-20T09:35:00Z',
+      });
+    });
+
+    expect(await screen.findByTestId('small-dot-card')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(resizeOverlayWindow).toHaveBeenLastCalledWith(
+        EXPANDED_OVERLAY_SIZE.width,
+        EXPANDED_OVERLAY_SIZE.height,
+      ),
+    );
+
+    act(() => {
+      emitCardCollapsed();
+    });
+
+    expect(screen.queryByTestId('small-dot-card')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(resizeOverlayWindow).toHaveBeenLastCalledWith(
+        COLLAPSED_OVERLAY_SIZE.width,
+        COLLAPSED_OVERLAY_SIZE.height,
+      ),
+    );
+  });
+
+  it('scales pointer drag deltas by window.devicePixelRatio for HiDPI Windows monitors', async () => {
+    const originalDpr = window.devicePixelRatio;
+    Object.defineProperty(window, 'devicePixelRatio', {
+      configurable: true,
+      value: 2,
+    });
+
+    try {
+      const { bridge, setWindowPosition, saveDotPlacement } = createStubBridge({
+        placementContext: {
+          monitors: DUAL_MONITORS,
+          windowWidth: 240,
+          windowX: 840,
+          windowY: 0,
+          placement: { monitorId: 'DISPLAY1', normalizedX: 0.5 },
+        },
+      });
+
+      render(<SmallDotShell bridge={bridge} />);
+      const dot = screen.getByTestId('small-dot');
+      await waitFor(() => expect(bridge.getPlacementContext).toHaveBeenCalled());
+
+      // Drag 100 logical CSS pixels right at 2x DPI -> 200 physical pixels right (840 + 200 = 1040)
+      fireEvent.pointerDown(dot, { button: 0, pointerId: 1, screenX: 500, screenY: 10 });
+      fireEvent.pointerMove(dot, { pointerId: 1, screenX: 600, screenY: 25 });
+      fireEvent.pointerUp(dot, { pointerId: 1, screenX: 600, screenY: 25 });
+
+      expect(setWindowPosition).toHaveBeenCalledWith(1040, 0);
+      expect(saveDotPlacement).toHaveBeenCalledWith({
+        monitorId: 'DISPLAY1',
+        normalizedX: 1040 / (1920 - 240),
+      });
+    } finally {
+      Object.defineProperty(window, 'devicePixelRatio', {
+        configurable: true,
+        value: originalDpr,
+      });
+    }
+  });
+
+  it('renders Jump to Orca only for Orca-sourced Alerts and hides it for webhook Alerts', async () => {
+    const { bridge, emitAlertCreated } = createStubBridge();
+
+    render(<SmallDotShell bridge={bridge} />);
+
+    // 1. Webhook Alert -> no Jump to Orca button
+    act(() => {
+      emitAlertCreated({
+        id: 'alert-webhook-1',
+        kind: 'bot_message',
+        source: { id: 'webhook:ci', name: 'CI Bot', kind: 'webhook' },
+        message: 'Deploy succeeded',
+        createdAt: '2026-12-20T09:40:00Z',
+      });
+    });
+
+    expect(await screen.findByTestId('small-dot-card')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /jump to orca/i })).not.toBeInTheDocument();
+
+    // 2. Orca Agent Alert -> Jump to Orca button is rendered
+    act(() => {
+      emitAlertCreated({
+        id: 'alert-orca-1',
+        kind: 'input_needed',
+        source: { id: 'orca:claude', name: 'Claude', kind: 'orca_agent', terminalId: 'term-1' },
+        message: 'Need approval',
+        createdAt: '2026-12-20T09:41:00Z',
+      });
+    });
+
+    expect(await screen.findByRole('button', { name: /jump to orca/i })).toBeInTheDocument();
   });
 });

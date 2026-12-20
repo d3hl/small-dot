@@ -576,10 +576,11 @@ test('reconnects automatically after disconnect and flushes queued alerts using 
   }
 });
 
-test('handles jump.request by focusing terminal or opening workspace', async () => {
+test('handles jump.request by focusing terminal, opening workspace, or invoking chatAdapter.onJump', async () => {
   const server = await startTestBridgeServer();
   let worker: Awaited<ReturnType<typeof mountWorker>> | undefined;
   try {
+    const jumpedChatSources: Array<{ id: string; sessionId?: string }> = [];
     const host = mockHost({
       settings: {
         bridgeUrl: server.url,
@@ -592,7 +593,19 @@ test('handles jump.request by focusing terminal or opening workspace', async () 
     });
 
     worker = await mountWorker(
-      createWorker({ heartbeatIntervalMs: 60_000, reconnectBaseMs: 50 }),
+      createWorker({
+        heartbeatIntervalMs: 60_000,
+        reconnectBaseMs: 50,
+        chatAdapter: {
+          async readTranscript() {
+            return [];
+          },
+          async sendReply() {},
+          async onJump(source) {
+            jumpedChatSources.push({ id: source.id, sessionId: source.sessionId });
+          },
+        },
+      }),
       { host },
     );
     await server.waitForConnection(0);
@@ -621,10 +634,23 @@ test('handles jump.request by focusing terminal or opening workspace', async () 
       },
     });
 
-    // Wait briefly for both incoming frames to be processed
+    server.sendToLatest({
+      type: 'jump.request',
+      alertId: 'a-chat-only',
+      source: {
+        id: 'sess-chat-only',
+        name: 'Standalone Chat Agent',
+        kind: 'orca_agent',
+        sessionId: 'sess-chat-only',
+      },
+    });
+
+    // Wait briefly for all three incoming frames to be processed
     const deadline = Date.now() + 2_000;
     while (
-      (host.callsOf('terminal.focus').length < 1 || host.callsOf('workspace.open').length < 1) &&
+      (host.callsOf('terminal.focus').length < 1 ||
+        host.callsOf('workspace.open').length < 1 ||
+        jumpedChatSources.length < 1) &&
       Date.now() < deadline
     ) {
       await new Promise((r) => setTimeout(r, 20));
@@ -632,6 +658,9 @@ test('handles jump.request by focusing terminal or opening workspace', async () 
 
     assert.deepEqual(host.callsOf('terminal.focus'), [{ terminalId: 'term-jump' }]);
     assert.deepEqual(host.callsOf('workspace.open'), [{ workspaceId: 'ws-only' }]);
+    assert.deepEqual(jumpedChatSources, [
+      { id: 'sess-chat-only', sessionId: 'sess-chat-only' },
+    ]);
     assert.deepEqual(worker.refusals, []);
   } finally {
     await worker?.deactivate();

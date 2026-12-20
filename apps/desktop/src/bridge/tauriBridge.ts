@@ -29,37 +29,38 @@ export interface DotStatusEvent {
 
 export interface DesktopBridge {
   getActiveAlerts(): Promise<Alert[]>;
-  getQueueState?(): Promise<QueueState>;
-  getWorkingStatus?(): Promise<WorkingStatus>;
+  getQueueState(): Promise<QueueState>;
+  getWorkingStatus(): Promise<WorkingStatus>;
   dismissAlert(alertId: string): Promise<void>;
-  expandCard?(): Promise<void>;
-  collapseCard?(): Promise<void>;
+  expandCard(): Promise<void>;
+  collapseCard(): Promise<void>;
   submitReply(reply: Reply): Promise<ReplyResult>;
   jumpToAlert(alertId: string): Promise<ReplyResult>;
   getPlacementContext(): Promise<PlacementContext>;
   setWindowPosition(x: number, y: number): Promise<void>;
+  resizeOverlayWindow(width: number, height: number): Promise<void>;
   saveDotPlacement(placement: DotPlacement): Promise<void>;
   focusOverlayWindow(): Promise<void>;
-  getBridgeSettings?(): Promise<BridgeSettings>;
-  updateBridgeSettings?(update: BridgeSettingsUpdate): Promise<BridgeSettingsSaveResult>;
-  rotateBearerToken?(): Promise<BridgeSettings>;
-  getHotkeyBindings?(): Promise<HotkeyBindings>;
-  updateHotkeyBindings?(bindings: HotkeyBindings): Promise<HotkeyBindings>;
-  syncActiveCardHotkeys?(expanded: boolean, choiceCount: number): Promise<void>;
-  getSuppressionState?(): Promise<SuppressionState>;
-  setDndEnabled?(enabled: boolean): Promise<SuppressionState>;
-  setChimeMuted?(muted: boolean): Promise<SuppressionState>;
+  getBridgeSettings(): Promise<BridgeSettings>;
+  updateBridgeSettings(update: BridgeSettingsUpdate): Promise<BridgeSettingsSaveResult>;
+  rotateBearerToken(): Promise<BridgeSettings>;
+  getHotkeyBindings(): Promise<HotkeyBindings>;
+  updateHotkeyBindings(bindings: HotkeyBindings): Promise<HotkeyBindings>;
+  syncActiveCardHotkeys(expanded: boolean, choiceCount: number): Promise<void>;
+  getSuppressionState(): Promise<SuppressionState>;
+  setDndEnabled(enabled: boolean): Promise<SuppressionState>;
+  setChimeMuted(muted: boolean): Promise<SuppressionState>;
   onAlertCreated(listener: (alert: Alert) => void): Unsubscribe;
   onAlertDismissed(listener: (alertId: string) => void): Unsubscribe;
-  onCardExpanded?(listener: () => void): Unsubscribe;
-  onCardCollapsed?(listener: () => void): Unsubscribe;
-  onDotStatusChanged?(listener: (event: DotStatusEvent) => void): Unsubscribe;
-  onWorkingStatusChanged?(listener: (status: WorkingStatus) => void): Unsubscribe;
-  onBridgeSettingsUpdated?(listener: (settings: BridgeSettings) => void): Unsubscribe;
-  onHotkeyTriggered?(listener: (action: HotkeyAction) => void): Unsubscribe;
-  onHotkeyBindingsUpdated?(listener: (bindings: HotkeyBindings) => void): Unsubscribe;
-  onSuppressionChanged?(listener: (state: SuppressionState) => void): Unsubscribe;
-  onChimeRequested?(listener: (kind: AlertKind) => void): Unsubscribe;
+  onCardExpanded(listener: () => void): Unsubscribe;
+  onCardCollapsed(listener: () => void): Unsubscribe;
+  onDotStatusChanged(listener: (event: DotStatusEvent) => void): Unsubscribe;
+  onWorkingStatusChanged(listener: (status: WorkingStatus) => void): Unsubscribe;
+  onBridgeSettingsUpdated(listener: (settings: BridgeSettings) => void): Unsubscribe;
+  onHotkeyTriggered(listener: (action: HotkeyAction) => void): Unsubscribe;
+  onHotkeyBindingsUpdated(listener: (bindings: HotkeyBindings) => void): Unsubscribe;
+  onSuppressionChanged(listener: (state: SuppressionState) => void): Unsubscribe;
+  onChimeRequested(listener: (kind: AlertKind) => void): Unsubscribe;
 }
 
 function subscribeEvent<T>(eventName: string, listener: (payload: T) => void): Unsubscribe {
@@ -150,6 +151,10 @@ export function createTauriBridge(): DesktopBridge {
 
     async setWindowPosition(x: number, y: number) {
       await invoke<void>('set_window_position', { x, y });
+    },
+
+    async resizeOverlayWindow(width: number, height: number) {
+      await invoke<void>('resize_overlay_window', { width, height });
     },
 
     async saveDotPlacement(placement: DotPlacement) {

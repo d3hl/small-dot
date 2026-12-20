@@ -12,8 +12,8 @@ pub use hotkeys::{
 };
 
 pub use model::{
-    AgentActivityPayload, Alert, AlertKind, DotStatus, QueueState, QuickChoice, Reply, Source,
-    SourceKind, SuppressionState, WebhookAlertPayload, WebhookSource, WorkingStatus, WsEnvelope,
+    Alert, AlertKind, DotStatus, QueueState, QuickChoice, Reply, Source, SourceKind,
+    SuppressionState, WebhookAlertPayload, WebhookSource, WorkingStatus, WsEnvelope,
 };
 pub use placement::{
     restore_placement, snap_to_top_edge, DotPlacement, MonitorBounds, PlacementStore,

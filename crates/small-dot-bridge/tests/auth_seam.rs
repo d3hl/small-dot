@@ -153,19 +153,7 @@ async fn non_loopback_http_and_websocket_requests_require_valid_bearer_token() {
     let resp = app.clone().oneshot(ws_no_auth).await.unwrap();
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
 
-    // 4. Non-loopback GET /state without Authorization header -> 401
-    let mut state_no_auth = Request::builder()
-        .method("GET")
-        .uri("/state")
-        .body(Body::empty())
-        .unwrap();
-    state_no_auth
-        .extensions_mut()
-        .insert(ConnectInfo(remote_peer));
-    let resp = app.clone().oneshot(state_no_auth).await.unwrap();
-    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
-
-    // 5. Non-loopback POST /alerts WITH valid Authorization: Bearer <token> -> 201 Created
+    // 4. Non-loopback POST /alerts WITH valid Authorization: Bearer <token> -> 201 Created
     let mut req_valid_auth = Request::builder()
         .method("POST")
         .uri("/alerts")
@@ -326,14 +314,42 @@ async fn rotating_bearer_token_immediately_invalidates_old_token_and_persists_ne
     let base = format!("http://{}", bridge.addr());
     let ws_url = format!("ws://{}/ws", bridge.addr());
 
-    // Initial token works
+    // Initial token works on HTTP and WS
     let ok_before = client
-        .get(format!("{base}/state"))
+        .post(format!("{base}/alerts"))
         .bearer_auth(&initial.bearer_token)
+        .json(&json!({
+            "kind": "bot_message",
+            "source": "Auth Check",
+            "message": "Before rotation"
+        }))
         .send()
         .await
         .unwrap();
-    assert_eq!(ok_before.status(), reqwest::StatusCode::OK);
+    assert_eq!(ok_before.status(), reqwest::StatusCode::CREATED);
+
+    let mut active_ws_req = ws_url.clone().into_client_request().unwrap();
+    active_ws_req.headers_mut().insert(
+        header::AUTHORIZATION,
+        HeaderValue::from_str(&format!("Bearer {}", initial.bearer_token)).unwrap(),
+    );
+    let (mut active_ws, _) = tokio_tungstenite::connect_async(active_ws_req)
+        .await
+        .expect("initial token must be accepted on WS");
+
+    // Verify active WS is healthy before rotation
+    active_ws
+        .send(Message::Text(
+            json!({ "type": "ping", "ts": 101 }).to_string().into(),
+        ))
+        .await
+        .unwrap();
+    let pong = tokio::time::timeout(Duration::from_secs(2), active_ws.next())
+        .await
+        .expect("should receive pong before rotation")
+        .expect("stream open")
+        .expect("valid frame");
+    assert!(pong.into_text().unwrap().contains("101"));
 
     // Rotate bearer token live
     let rotated = bridge
@@ -343,14 +359,34 @@ async fn rotating_bearer_token_immediately_invalidates_old_token_and_persists_ne
     assert_ne!(rotated.bearer_token, initial.bearer_token);
     assert!(rotated.bearer_token.len() >= 32);
 
+    // Active WS client connected with the revoked token must be disconnected promptly
+    let disconnect_result = tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            match active_ws.next().await {
+                None => break true,
+                Some(Ok(Message::Close(_))) => break true,
+                Some(Err(_)) => break true,
+                Some(Ok(_)) => continue,
+            }
+        }
+    })
+    .await
+    .expect("active WS client must be disconnected upon rotate_bearer_token()");
+    assert!(disconnect_result);
+
     // Persisted on disk
     let reloaded = store.load_or_create().expect("should reload rotated token");
     assert_eq!(reloaded.bearer_token, rotated.bearer_token);
 
     // Old token is immediately rejected on HTTP and WS
     let old_http = client
-        .get(format!("{base}/state"))
+        .post(format!("{base}/alerts"))
         .bearer_auth(&initial.bearer_token)
+        .json(&json!({
+            "kind": "bot_message",
+            "source": "Auth Check",
+            "message": "After rotation with old token"
+        }))
         .send()
         .await
         .unwrap();
@@ -368,12 +404,17 @@ async fn rotating_bearer_token_immediately_invalidates_old_token_and_persists_ne
 
     // New token is immediately accepted on HTTP and WS
     let new_http = client
-        .get(format!("{base}/state"))
+        .post(format!("{base}/alerts"))
         .bearer_auth(&rotated.bearer_token)
+        .json(&json!({
+            "kind": "bot_message",
+            "source": "Auth Check",
+            "message": "After rotation with new token"
+        }))
         .send()
         .await
         .unwrap();
-    assert_eq!(new_http.status(), reqwest::StatusCode::OK);
+    assert_eq!(new_http.status(), reqwest::StatusCode::CREATED);
 
     let mut new_ws_req = ws_url.into_client_request().unwrap();
     new_ws_req.headers_mut().insert(

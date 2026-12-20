@@ -104,13 +104,6 @@ pub struct QueueState {
     pub suppression: SuppressionState,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentActivityPayload {
-    pub source_id: String,
-    pub working: bool,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Reply {
@@ -256,29 +249,7 @@ impl WebhookAlertPayload {
             }
         };
 
-        let choices = match self.choices {
-            Some(list) => {
-                if list.len() > 4 {
-                    return Err("choices must contain at most 4 options".to_string());
-                }
-                let mut normalized = Vec::with_capacity(list.len());
-                for choice in list {
-                    let id = choice.id.trim().to_string();
-                    let label = choice.label.trim().to_string();
-                    let value = choice.value.trim().to_string();
-                    if id.is_empty() || label.is_empty() || value.is_empty() {
-                        return Err("each choice must have non-empty id, label, and value".to_string());
-                    }
-                    normalized.push(QuickChoice { id, label, value });
-                }
-                if normalized.is_empty() {
-                    None
-                } else {
-                    Some(normalized)
-                }
-            }
-            None => None,
-        };
+        let choices = normalize_choices(self.choices)?;
 
         Ok(Alert {
             id: Uuid::new_v4().to_string(),
