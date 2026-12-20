@@ -1,0 +1,21 @@
+{
+  "name": "@small-dot/orca-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "orca plugin validate . --json",
+    "typecheck": "orca plugin types . && tsc -p tsconfig.json --noEmit",
+    "test:unit": "node --experimental-strip-types --test src/transcript.test.ts",
+    "test": "pnpm run test:unit && orca plugin test ."
+  },
+  "dependencies": {
+    "@small-dot/protocol": "workspace:*",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "typescript": "^5.8.2"
+  }
+}
