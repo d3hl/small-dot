@@ -1184,6 +1184,51 @@ describe('SmallDotShell (Seam 3 — Dot & Card UI at Tauri IPC boundary)', () =>
     }
   });
 
+  it('keeps horizontal drag on primary monitor when another monitor is stacked directly above it', async () => {
+    const originalDpr = window.devicePixelRatio;
+    Object.defineProperty(window, 'devicePixelRatio', {
+      configurable: true,
+      value: 1.5,
+    });
+
+    const stackedMonitors = [
+      { id: 'DISPLAY1', x: 0, y: 0, width: 3840, height: 2160, isPrimary: true },
+      { id: 'DISPLAY2', x: 759, y: -1440, width: 2560, height: 1440, isPrimary: false },
+    ];
+
+    try {
+      const { bridge, setWindowPosition, saveDotPlacement } = createStubBridge({
+        placementContext: {
+          monitors: stackedMonitors,
+          windowWidth: 180,
+          windowX: 1830,
+          windowY: 0,
+          placement: { monitorId: 'DISPLAY1', normalizedX: 0.5 },
+        },
+      });
+
+      render(<SmallDotShell bridge={bridge} />);
+      const dot = screen.getByTestId('small-dot');
+      await waitFor(() => expect(bridge.getPlacementContext).toHaveBeenCalled());
+
+      // Grab inside the Dot pill at clientY = 8 (12px physical) and drag horizontally with slight -2px upward jitter
+      fireEvent.pointerDown(dot, { button: 0, pointerId: 1, clientY: 8, screenX: 1280, screenY: 8 });
+      fireEvent.pointerMove(dot, { pointerId: 1, clientY: 6, screenX: 1480, screenY: 6 });
+      fireEvent.pointerUp(dot, { pointerId: 1, clientY: 6, screenX: 1480, screenY: 6 });
+
+      expect(setWindowPosition).toHaveBeenCalledWith(2130, 0);
+      expect(saveDotPlacement).toHaveBeenCalledWith({
+        monitorId: 'DISPLAY1',
+        normalizedX: 2130 / (3840 - 180),
+      });
+    } finally {
+      Object.defineProperty(window, 'devicePixelRatio', {
+        configurable: true,
+        value: originalDpr,
+      });
+    }
+  });
+
   it('renders Jump to Orca only for Orca-sourced Alerts and hides it for webhook Alerts', async () => {
     const { bridge, emitAlertCreated } = createStubBridge();
 

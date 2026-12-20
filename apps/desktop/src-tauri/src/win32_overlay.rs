@@ -11,9 +11,10 @@ mod platform {
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetDesktopWindow, GetForegroundWindow, GetShellWindow, GetWindowLongPtrW, GetWindowRect,
-        IsWindowVisible, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-        GWL_EXSTYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SW_SHOWNOACTIVATE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+        IsWindowVisible, IsZoomed, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos,
+        ShowWindow, GWL_EXSTYLE, GWL_STYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        WS_EX_TOPMOST,
     };
 
     fn raw_hwnd(window: &WebviewWindow) -> Option<HWND> {
@@ -163,11 +164,21 @@ mod platform {
                 return false;
             }
 
+            let style = GetWindowLongPtrW(fg, GWL_STYLE);
+            let is_zoomed = IsZoomed(fg) != 0;
             let mon = monitor_info.rcMonitor;
-            win_rect.left <= mon.left
-                && win_rect.top <= mon.top
-                && win_rect.right >= mon.right
-                && win_rect.bottom >= mon.bottom
+            super::is_borderless_fullscreen_rect(
+                win_rect.left,
+                win_rect.top,
+                win_rect.right,
+                win_rect.bottom,
+                mon.left,
+                mon.top,
+                mon.right,
+                mon.bottom,
+                is_zoomed,
+                style,
+            )
         }
     }
 }
@@ -206,3 +217,71 @@ mod platform {
 }
 
 pub use platform::*;
+
+const WS_CAPTION_FLAG: isize = 0x00C0_0000;
+const WS_THICKFRAME_FLAG: isize = 0x0004_0000;
+
+/// Returns `true` when a foreground window's rectangle covers its monitor AND it is not
+/// merely a normal maximized desktop window (which also covers `rcMonitor` when the
+/// Windows taskbar is auto-hidden).
+#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+pub(crate) fn is_borderless_fullscreen_rect(
+    win_left: i32,
+    win_top: i32,
+    win_right: i32,
+    win_bottom: i32,
+    mon_left: i32,
+    mon_top: i32,
+    mon_right: i32,
+    mon_bottom: i32,
+    is_zoomed: bool,
+    window_style: isize,
+) -> bool {
+    let covers_monitor = win_left <= mon_left
+        && win_top <= mon_top
+        && win_right >= mon_right
+        && win_bottom >= mon_bottom;
+    if !covers_monitor {
+        return false;
+    }
+
+    let has_standard_frame = (window_style & WS_CAPTION_FLAG) == WS_CAPTION_FLAG
+        || (window_style & WS_THICKFRAME_FLAG) != 0;
+    if is_zoomed && has_standard_frame {
+        return false;
+    }
+
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_borderless_fullscreen_rect, WS_CAPTION_FLAG, WS_THICKFRAME_FLAG};
+
+    #[test]
+    fn normal_maximized_window_on_autohide_taskbar_is_not_fullscreen() {
+        let style = WS_CAPTION_FLAG | WS_THICKFRAME_FLAG;
+        assert!(!is_borderless_fullscreen_rect(
+            -8, -8, 3848, 2168, 0, 0, 3840, 2160, true, style,
+        ));
+    }
+
+    #[test]
+    fn borderless_fullscreen_popup_covering_monitor_is_fullscreen() {
+        let ws_popup = 0x8000_0000_u32 as i32 as isize;
+        assert!(is_borderless_fullscreen_rect(
+            0, 0, 3840, 2160, 0, 0, 3840, 2160, false, ws_popup,
+        ));
+        assert!(is_borderless_fullscreen_rect(
+            0, 0, 3840, 2160, 0, 0, 3840, 2160, true, ws_popup,
+        ));
+    }
+
+    #[test]
+    fn smaller_window_is_not_fullscreen() {
+        let ws_popup = 0x8000_0000_u32 as i32 as isize;
+        assert!(!is_borderless_fullscreen_rect(
+            0, 0, 3840, 2159, 0, 0, 3840, 2160, false, ws_popup,
+        ));
+    }
+}
