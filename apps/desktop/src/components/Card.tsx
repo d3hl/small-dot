@@ -3,6 +3,7 @@ import { ALERT_KIND_LABELS, type Alert, type AlertKind } from '@small-dot/protoc
 interface CardProps {
   alert: Alert;
   onDismiss: (alertId: string) => void;
+  onInteract?: () => void;
 }
 
 const BADGE_STYLES: Record<AlertKind, string> = {
@@ -17,11 +18,12 @@ const DOT_STYLES: Record<AlertKind, string> = {
   bot_message: 'bg-sky-400',
 };
 
-export function Card({ alert, onDismiss }: CardProps) {
+export function Card({ alert, onDismiss, onInteract }: CardProps) {
   return (
     <section
       data-testid="small-dot-card"
       aria-label={`${alert.source.name} Alert`}
+      onPointerDown={onInteract}
       className="w-[380px] rounded-b-2xl border border-t-0 border-zinc-800 bg-zinc-950/95 px-4 pt-3 pb-4 text-zinc-100 shadow-2xl backdrop-blur-xl transition-all duration-200 ease-out"
     >
       <header className="mb-2 flex items-center justify-between gap-2">
