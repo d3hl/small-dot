@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "small-dot-bridge",
   "name": "Small Dot Bridge",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Streams Orca agent status alerts to Small Dot and routes replies back.",
   "engines": {
     "orca": ">=1.4.259"
