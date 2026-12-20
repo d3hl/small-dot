@@ -1,12 +1,24 @@
-import { ALERT_KIND_LABELS, type Alert, type AlertKind } from '@small-dot/protocol';
+import {
+  ALERT_KIND_LABELS,
+  type Alert,
+  type AlertKind,
+  type QuickChoice,
+  type Reply,
+} from '@small-dot/protocol';
+import { type FormEvent, useEffect, useState } from 'react';
 
 interface CardProps {
   alert: Alert;
   currentIndex: number;
   totalCount: number;
+  isSubmitting?: boolean;
+  errorMessage?: string | null;
   onPrev: () => void;
   onNext: () => void;
   onDismiss: (alertId: string) => void;
+  onReply: (reply: Reply) => void;
+  onJumpToOrca: (alertId: string) => void;
+  onClearError?: () => void;
   onInteract?: () => void;
 }
 
@@ -26,11 +38,43 @@ export function Card({
   alert,
   currentIndex,
   totalCount,
+  isSubmitting = false,
+  errorMessage = null,
   onPrev,
   onNext,
   onDismiss,
+  onReply,
+  onJumpToOrca,
+  onClearError,
   onInteract,
 }: CardProps) {
+  const [replyText, setReplyText] = useState('');
+
+  useEffect(() => {
+    setReplyText('');
+  }, [alert.id]);
+
+  const choices = alert.choices?.slice(0, 4) ?? [];
+
+  const handleChoiceClick = (choice: QuickChoice) => {
+    if (isSubmitting) return;
+    onReply({
+      alertId: alert.id,
+      text: choice.value,
+      choiceId: choice.id,
+    });
+  };
+
+  const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmed = replyText.trim();
+    if (!trimmed || isSubmitting) return;
+    onReply({
+      alertId: alert.id,
+      text: trimmed,
+    });
+  };
+
   return (
     <section
       data-testid="small-dot-card"
@@ -83,6 +127,16 @@ export function Card({
 
           <button
             type="button"
+            aria-label="Jump to Orca"
+            title="Jump to Orca"
+            onClick={() => onJumpToOrca(alert.id)}
+            className="rounded-md px-2 py-1 text-[11px] font-medium text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-600"
+          >
+            Jump to Orca
+          </button>
+
+          <button
+            type="button"
             aria-label="Dismiss Alert"
             onClick={() => onDismiss(alert.id)}
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-600"
@@ -93,6 +147,60 @@ export function Card({
       </header>
 
       <p className="text-sm leading-relaxed text-zinc-200">{alert.message}</p>
+
+      {choices.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Quick choices">
+          {choices.map((choice, index) => (
+            <button
+              key={choice.id}
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => handleChoiceClick(choice)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900/90 px-2.5 py-1.5 text-xs font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-800 focus:outline-none focus:ring-1 focus:ring-amber-400/60 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300 ring-1 ring-zinc-700">
+                {index + 1}
+              </kbd>
+              <span>{choice.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {alert.kind === 'input_needed' && (
+        <form onSubmit={handleFormSubmit} className="mt-3 flex items-center gap-1.5">
+          <input
+            type="text"
+            value={replyText}
+            disabled={isSubmitting}
+            onChange={(event) => {
+              setReplyText(event.target.value);
+              if (errorMessage) {
+                onClearError?.();
+              }
+            }}
+            placeholder="Type a Reply and press Enter…"
+            aria-label="Reply text"
+            className="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-900/90 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-600 focus:outline-none disabled:opacity-50"
+          />
+          <button
+            type="submit"
+            disabled={isSubmitting || replyText.trim().length === 0}
+            className="shrink-0 rounded-lg bg-amber-500/90 px-2.5 py-1.5 text-xs font-medium text-zinc-950 transition-colors hover:bg-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Send
+          </button>
+        </form>
+      )}
+
+      {errorMessage && (
+        <p
+          role="alert"
+          className="mt-2 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-300"
+        >
+          {errorMessage}
+        </p>
+      )}
     </section>
   );
 }

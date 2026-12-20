@@ -4,6 +4,7 @@ import {
   sortAlertsByPriority,
   type Alert,
   type DotStatus,
+  type Reply,
 } from '@small-dot/protocol';
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
 import type { DesktopBridge, PlacementContext } from '../bridge/tauriBridge';
@@ -40,6 +41,8 @@ export function SmallDotShell({
   const [expanded, setExpanded] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [workingCount, setWorkingCount] = useState(0);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
   const placementContextRef = useRef<PlacementContext | null>(null);
@@ -97,6 +100,14 @@ export function SmallDotShell({
       });
     }
 
+    if (bridge.getWorkingStatus) {
+      void bridge.getWorkingStatus().then((status) => {
+        if (mounted && !receivedLiveStatus && status.working) {
+          setWorkingCount(Math.max(1, status.workingSourceIds.length));
+        }
+      });
+    }
+
     void bridge.getPlacementContext().then((ctx) => {
       if (!mounted) {
         return;
@@ -129,6 +140,7 @@ export function SmallDotShell({
 
     const unsubDismissed = bridge.onAlertDismissed((alertId) => {
       receivedLiveAlert = true;
+      setErrorMessage(null);
       setAlerts((prev) => {
         const next = prev.filter((a) => a.id !== alertId);
         if (next.length === 0) {
@@ -155,6 +167,11 @@ export function SmallDotShell({
       setWorkingCount(event.workingCount);
     });
 
+    const unsubWorking = bridge.onWorkingStatusChanged?.((status) => {
+      receivedLiveStatus = true;
+      setWorkingCount(status.working ? Math.max(1, status.workingSourceIds.length) : 0);
+    });
+
     return () => {
       mounted = false;
       unsubCreated();
@@ -162,6 +179,7 @@ export function SmallDotShell({
       unsubExpanded?.();
       unsubCollapsed?.();
       unsubStatus?.();
+      unsubWorking?.();
     };
   }, [bridge]);
 
@@ -188,7 +206,13 @@ export function SmallDotShell({
   const dotStatus: DotStatus =
     alerts.length > 0 ? 'unread_alert' : workingCount > 0 ? 'working' : 'idle';
 
+  useEffect(() => {
+    setErrorMessage(null);
+    setIsSubmitting(false);
+  }, [activeAlert?.id]);
+
   const handleDismiss = (alertId: string) => {
+    setErrorMessage(null);
     setAlerts((prev) => {
       const next = prev.filter((a) => a.id !== alertId);
       if (next.length === 0) {
@@ -200,6 +224,33 @@ export function SmallDotShell({
       return next;
     });
     void bridge.dismissAlert(alertId);
+  };
+
+  const handleReply = async (reply: Reply) => {
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    try {
+      const result = await bridge.submitReply(reply);
+      if (!result.ok) {
+        setErrorMessage(result.error ?? 'Failed to deliver Reply');
+      }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to deliver Reply');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleJumpToOrca = async (alertId: string) => {
+    setErrorMessage(null);
+    try {
+      const result = await bridge.jumpToAlert(alertId);
+      if (!result.ok) {
+        setErrorMessage(result.error ?? 'Failed to jump to Orca');
+      }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to jump to Orca');
+    }
   };
 
   const handleCardInteract = () => {
@@ -325,9 +376,18 @@ export function SmallDotShell({
           alert={activeAlert}
           currentIndex={clampedIndex}
           totalCount={alerts.length}
+          isSubmitting={isSubmitting}
+          errorMessage={errorMessage}
           onPrev={() => setCurrentIndex((idx) => Math.max(0, idx - 1))}
           onNext={() => setCurrentIndex((idx) => Math.min(alerts.length - 1, idx + 1))}
           onDismiss={handleDismiss}
+          onReply={(reply) => {
+            void handleReply(reply);
+          }}
+          onJumpToOrca={(alertId) => {
+            void handleJumpToOrca(alertId);
+          }}
+          onClearError={() => setErrorMessage(null)}
           onInteract={handleCardInteract}
         />
       ) : (

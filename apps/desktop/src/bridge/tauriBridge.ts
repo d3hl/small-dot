@@ -1,4 +1,4 @@
-import type { Alert, DotStatus, QueueState } from '@small-dot/protocol';
+import type { Alert, DotStatus, QueueState, Reply, ReplyResult, WorkingStatus } from '@small-dot/protocol';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { DotPlacement, PlacementContext } from '../placement/topEdgePlacement';
@@ -16,9 +16,12 @@ export interface DotStatusEvent {
 export interface DesktopBridge {
   getActiveAlerts(): Promise<Alert[]>;
   getQueueState?(): Promise<QueueState>;
+  getWorkingStatus?(): Promise<WorkingStatus>;
   dismissAlert(alertId: string): Promise<void>;
   expandCard?(): Promise<void>;
   collapseCard?(): Promise<void>;
+  submitReply(reply: Reply): Promise<ReplyResult>;
+  jumpToAlert(alertId: string): Promise<ReplyResult>;
   getPlacementContext(): Promise<PlacementContext>;
   setWindowPosition(x: number, y: number): Promise<void>;
   saveDotPlacement(placement: DotPlacement): Promise<void>;
@@ -28,6 +31,7 @@ export interface DesktopBridge {
   onCardExpanded?(listener: () => void): Unsubscribe;
   onCardCollapsed?(listener: () => void): Unsubscribe;
   onDotStatusChanged?(listener: (event: DotStatusEvent) => void): Unsubscribe;
+  onWorkingStatusChanged?(listener: (status: WorkingStatus) => void): Unsubscribe;
 }
 
 function subscribeEvent<T>(eventName: string, listener: (payload: T) => void): Unsubscribe {
@@ -62,6 +66,10 @@ export function createTauriBridge(): DesktopBridge {
       return invoke<QueueState>('get_queue_state');
     },
 
+    async getWorkingStatus() {
+      return invoke<WorkingStatus>('get_working_status');
+    },
+
     async dismissAlert(alertId: string) {
       await invoke<boolean>('dismiss_alert', { alertId });
     },
@@ -72,6 +80,40 @@ export function createTauriBridge(): DesktopBridge {
 
     async collapseCard() {
       await invoke<boolean>('collapse_card');
+    },
+
+    async submitReply(reply: Reply) {
+      try {
+        await invoke<void>('submit_reply', { reply });
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            typeof err === 'string'
+              ? err
+              : err instanceof Error
+                ? err.message
+                : 'Failed to deliver Reply',
+        };
+      }
+    },
+
+    async jumpToAlert(alertId: string) {
+      try {
+        await invoke<void>('jump_to_alert', { alertId });
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            typeof err === 'string'
+              ? err
+              : err instanceof Error
+                ? err.message
+                : 'Failed to jump to Orca',
+        };
+      }
     },
 
     async getPlacementContext() {
@@ -114,6 +156,10 @@ export function createTauriBridge(): DesktopBridge {
 
     onDotStatusChanged(listener) {
       return subscribeEvent<DotStatusEvent>('dot:status-changed', listener);
+    },
+
+    onWorkingStatusChanged(listener) {
+      return subscribeEvent<WorkingStatus>('agent:working', listener);
     },
   };
 }

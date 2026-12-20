@@ -3,7 +3,7 @@ mod win32_overlay;
 use serde::Serialize;
 use small_dot_bridge::{
     restore_placement, start_bridge, Alert, BridgeConfig, BridgeEvent, BridgeHandle, DotPlacement,
-    DotStatus, MonitorBounds, PlacementStore, QueueState,
+    DotStatus, MonitorBounds, PlacementStore, QueueState, Reply, WorkingStatus,
 };
 use std::sync::Arc;
 use tauri::{Emitter, Manager, Monitor, State, WebviewWindow};
@@ -106,6 +106,11 @@ async fn get_queue_state(state: State<'_, AppBridgeState>) -> Result<QueueState,
 }
 
 #[tauri::command]
+async fn get_working_status(state: State<'_, AppBridgeState>) -> Result<WorkingStatus, String> {
+    Ok(state.handle.working_status().await)
+}
+
+#[tauri::command]
 async fn dismiss_alert(
     state: State<'_, AppBridgeState>,
     alert_id: String,
@@ -121,6 +126,19 @@ async fn expand_card(state: State<'_, AppBridgeState>) -> Result<bool, String> {
 #[tauri::command]
 async fn collapse_card(state: State<'_, AppBridgeState>) -> Result<bool, String> {
     Ok(state.handle.collapse_card().await)
+}
+
+#[tauri::command]
+async fn submit_reply(state: State<'_, AppBridgeState>, reply: Reply) -> Result<(), String> {
+    state.handle.submit_reply(reply).await
+}
+
+#[tauri::command]
+async fn jump_to_alert(
+    state: State<'_, AppBridgeState>,
+    alert_id: String,
+) -> Result<(), String> {
+    state.handle.jump_to_alert(&alert_id).await
 }
 
 #[tauri::command]
@@ -241,6 +259,9 @@ pub fn run() {
                                 },
                             );
                         }
+                        BridgeEvent::WorkingStatusChanged(status) => {
+                            let _ = app_handle.emit("agent:working", status);
+                        }
                     }
                 }
             });
@@ -250,9 +271,12 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_active_alerts,
             get_queue_state,
+            get_working_status,
             dismiss_alert,
             expand_card,
             collapse_card,
+            submit_reply,
+            jump_to_alert,
             get_placement_context,
             set_window_position,
             save_dot_placement,

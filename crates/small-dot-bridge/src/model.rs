@@ -98,6 +98,94 @@ pub struct Reply {
     pub choice_id: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkingStatus {
+    pub working: bool,
+    pub working_source_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum WsEnvelope {
+    #[serde(rename = "alert.created")]
+    AlertCreated { alert: Alert },
+    #[serde(rename = "agent.activity", rename_all = "camelCase")]
+    AgentActivity {
+        source_id: String,
+        working: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        workspace_id: Option<String>,
+    },
+    #[serde(rename = "reply.send")]
+    ReplySend { reply: Reply },
+    #[serde(rename = "reply.ack", rename_all = "camelCase")]
+    ReplyAck {
+        alert_id: String,
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
+    #[serde(rename = "jump.request", rename_all = "camelCase")]
+    JumpRequest { alert_id: String, source: Source },
+    #[serde(rename = "ping")]
+    Ping { ts: i64 },
+    #[serde(rename = "pong")]
+    Pong { ts: i64 },
+}
+
+impl Alert {
+    pub fn validate_and_normalize(mut self) -> Result<Self, String> {
+        self.id = self.id.trim().to_string();
+        if self.id.is_empty() {
+            return Err("alert id must not be empty".to_string());
+        }
+        self.message = self.message.trim().to_string();
+        if self.message.is_empty() {
+            return Err("message must not be empty".to_string());
+        }
+        self.source.id = self.source.id.trim().to_string();
+        self.source.name = self.source.name.trim().to_string();
+        if self.source.id.is_empty() || self.source.name.is_empty() {
+            return Err("source.id and source.name must not be empty".to_string());
+        }
+        self.created_at = self.created_at.trim().to_string();
+        if self.created_at.is_empty() {
+            return Err("createdAt must not be empty".to_string());
+        }
+        self.choices = normalize_choices(self.choices)?;
+        Ok(self)
+    }
+}
+
+fn normalize_choices(choices: Option<Vec<QuickChoice>>) -> Result<Option<Vec<QuickChoice>>, String> {
+    match choices {
+        Some(list) => {
+            if list.len() > 4 {
+                return Err("choices must contain at most 4 options".to_string());
+            }
+            let mut normalized = Vec::with_capacity(list.len());
+            for choice in list {
+                let id = choice.id.trim().to_string();
+                let label = choice.label.trim().to_string();
+                let value = choice.value.trim().to_string();
+                if id.is_empty() || label.is_empty() || value.is_empty() {
+                    return Err(
+                        "each choice must have non-empty id, label, and value".to_string()
+                    );
+                }
+                normalized.push(QuickChoice { id, label, value });
+            }
+            if normalized.is_empty() {
+                Ok(None)
+            } else {
+                Ok(Some(normalized))
+            }
+        }
+        None => Ok(None),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
 pub enum WebhookSource {

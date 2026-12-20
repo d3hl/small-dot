@@ -6,9 +6,11 @@ import {
   dotStatusSchema,
   isStickyAlertKind,
   queueStateSchema,
+  replyResultSchema,
   replySchema,
   sortAlertsByPriority,
   webhookAlertPayloadSchema,
+  workingStatusSchema,
   wsEnvelopeSchema,
   type Alert,
 } from './index.js';
@@ -120,5 +122,37 @@ describe('@small-dot/protocol', () => {
     });
     expect(state.dotStatus).toBe('working');
     expect(state.workingCount).toBe(2);
+  });
+
+  it('validates jump.request WebSocket frames, ReplyResult, and WorkingStatus', () => {
+    const jumpFrame = wsEnvelopeSchema.parse({
+      type: 'jump.request',
+      alertId: 'alert-1',
+      source: {
+        id: 'src-1',
+        name: 'Claude',
+        kind: 'orca_agent',
+        workspaceId: 'ws-1',
+        terminalId: 'term-1',
+      },
+    });
+    expect(jumpFrame.type).toBe('jump.request');
+
+    const okResult = replyResultSchema.parse({ ok: true });
+    expect(okResult.ok).toBe(true);
+
+    const errResult = replyResultSchema.parse({
+      ok: false,
+      error: 'Source is disconnected',
+    });
+    expect(errResult.ok).toBe(false);
+    expect(errResult.error).toBe('Source is disconnected');
+
+    const working = workingStatusSchema.parse({
+      working: true,
+      workingSourceIds: ['src-1'],
+    });
+    expect(working.working).toBe(true);
+    expect(working.workingSourceIds).toEqual(['src-1']);
   });
 });
