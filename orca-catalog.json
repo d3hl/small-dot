@@ -14,6 +14,33 @@
       "description": "Streams Orca agent alerts to Small Dot and routes replies back.",
       "releases": [
         {
+          "version": "0.1.1",
+          "commit": "28d5f11221cb3ad95039ddd688e3f419ddeb3914",
+          "contentHash": "16e8bf28078880ae8de348de3e5cf70df9eb9d4d17fabd9d5d32331428f8c005",
+          "execution": "trusted-worker",
+          "minimumOrca": "1.4.259",
+          "name": "Small Dot Bridge",
+          "contributes": [
+            {
+              "kind": "events",
+              "name": "agent.status.changed"
+            },
+            {
+              "kind": "statusBarItems",
+              "name": "Small Dot"
+            }
+          ],
+          "capabilities": [
+            "agent:read",
+            "terminal:read",
+            "terminal:send",
+            "workspace:read",
+            "workspace:write",
+            "settings:own",
+            "secrets:own"
+          ]
+        },
+        {
           "version": "0.1.0",
           "commit": "2e8792a6beb0ebe29d5df65889ea7e5e92450a03",
           "contentHash": "9d4c287f6fe631c7132134573b06dbc58b65e1d7be2f00bd3f4562ad84107eb8",
