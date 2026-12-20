@@ -10,14 +10,14 @@ import {
   type HotkeyBindings,
   type Reply,
   type SuppressionState,
-} from '@small-dot/protocol';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { type ChimePlayer, createWebAudioChimePlayer } from '../audio/chime';
-import type { DesktopBridge, PlacementContext } from '../bridge/tauriBridge';
-import { restorePlacement } from '../placement/topEdgePlacement';
-import { useDotDrag } from '../placement/useDotDrag';
-import { Card } from './Card';
-import { Dot } from './Dot';
+} from "@small-dot/protocol";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { type ChimePlayer, createWebAudioChimePlayer } from "../audio/chime";
+import type { DesktopBridge, PlacementContext } from "../bridge/tauriBridge";
+import { restorePlacement } from "../placement/topEdgePlacement";
+import { useDotDrag } from "../placement/useDotDrag";
+import { Card } from "./Card";
+import { Dot } from "./Dot";
 
 export const COLLAPSED_OVERLAY_SIZE = { width: 120, height: 32 } as const;
 export const EXPANDED_OVERLAY_SIZE = { width: 420, height: 380 } as const;
@@ -28,7 +28,10 @@ interface SmallDotShellProps {
   chimePlayer?: ChimePlayer;
 }
 
-function mergeAlerts(incoming: readonly Alert[], existing: readonly Alert[]): Alert[] {
+function mergeAlerts(
+  incoming: readonly Alert[],
+  existing: readonly Alert[]
+): Alert[] {
   const byId = new Map<string, Alert>();
   for (const alert of incoming) {
     byId.set(alert.id, alert);
@@ -50,9 +53,13 @@ export function SmallDotShell({
   const [workingCount, setWorkingCount] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [hotkeyBindings, setHotkeyBindings] = useState<HotkeyBindings>(DEFAULT_HOTKEY_BINDINGS);
+  const [hotkeyBindings, setHotkeyBindings] = useState<HotkeyBindings>(
+    DEFAULT_HOTKEY_BINDINGS
+  );
   const [focusReplyRequest, setFocusReplyRequest] = useState(0);
-  const [suppression, setSuppression] = useState<SuppressionState>(DEFAULT_SUPPRESSION_STATE);
+  const [suppression, setSuppression] = useState<SuppressionState>(
+    DEFAULT_SUPPRESSION_STATE
+  );
 
   const defaultChimePlayer = useMemo(() => createWebAudioChimePlayer(), []);
   const activeChimePlayer = chimePlayer ?? defaultChimePlayer;
@@ -61,7 +68,9 @@ export function SmallDotShell({
 
   const suppressionRef = useRef<SuppressionState>(DEFAULT_SUPPRESSION_STATE);
   const placementContextRef = useRef<PlacementContext | null>(null);
-  const hotkeyActionHandlerRef = useRef<(action: HotkeyAction) => void>(() => {});
+  const hotkeyActionHandlerRef = useRef<(action: HotkeyAction) => void>(
+    () => {}
+  );
 
   const {
     isDragging,
@@ -91,7 +100,11 @@ export function SmallDotShell({
       }
       if (initial.alerts.length > 0) {
         setAlerts((prev) => mergeAlerts(initial.alerts, prev));
-        if (!receivedLiveAlert && initial.expanded && !suppressionRef.current.isSuppressed) {
+        if (
+          !receivedLiveAlert &&
+          initial.expanded &&
+          !suppressionRef.current.isSuppressed
+        ) {
           setExpanded(true);
           setCurrentIndex(0);
         }
@@ -124,7 +137,11 @@ export function SmallDotShell({
         return;
       }
 
-      const restored = restorePlacement(ctx.placement, ctx.windowWidth, ctx.monitors);
+      const restored = restorePlacement(
+        ctx.placement,
+        ctx.windowWidth,
+        ctx.monitors
+      );
       if (restored) {
         placementContextRef.current = {
           ...ctx,
@@ -143,7 +160,10 @@ export function SmallDotShell({
     const unsubCreated = bridge.onAlertCreated((incoming) => {
       receivedLiveAlert = true;
       setAlerts((prev) =>
-        sortAlertsByPriority([incoming, ...prev.filter((a) => a.id !== incoming.id)]),
+        sortAlertsByPriority([
+          incoming,
+          ...prev.filter((a) => a.id !== incoming.id),
+        ])
       );
       if (!suppressionRef.current.isSuppressed) {
         setExpanded(true);
@@ -182,7 +202,9 @@ export function SmallDotShell({
 
     const unsubWorking = bridge.onWorkingStatusChanged((status) => {
       receivedLiveStatus = true;
-      setWorkingCount(status.working ? Math.max(1, status.workingSourceIds.length) : 0);
+      setWorkingCount(
+        status.working ? Math.max(1, status.workingSourceIds.length) : 0
+      );
     });
 
     const unsubHotkeyBindings = bridge.onHotkeyBindingsUpdated((bindings) => {
@@ -203,7 +225,10 @@ export function SmallDotShell({
     });
 
     const unsubChime = bridge.onChimeRequested((kind) => {
-      if (!suppressionRef.current.isSuppressed && !suppressionRef.current.chimeMuted) {
+      if (
+        !suppressionRef.current.isSuppressed &&
+        !suppressionRef.current.chimeMuted
+      ) {
         chimePlayerRef.current.play(kind);
       }
     });
@@ -240,7 +265,8 @@ export function SmallDotShell({
     };
   }, [expanded, alerts, currentIndex, hasStickyAlert, autoCollapseMs, bridge]);
 
-  const clampedIndex = alerts.length === 0 ? 0 : Math.min(currentIndex, alerts.length - 1);
+  const clampedIndex =
+    alerts.length === 0 ? 0 : Math.min(currentIndex, alerts.length - 1);
   const activeAlert = expanded ? (alerts[clampedIndex] ?? null) : null;
   const isCardExpanded = Boolean(activeAlert);
   const activeChoiceCount = activeAlert?.choices?.slice(0, 4).length ?? 0;
@@ -250,12 +276,14 @@ export function SmallDotShell({
   }, [bridge, isCardExpanded, activeChoiceCount]);
 
   useEffect(() => {
-    const size = isCardExpanded ? EXPANDED_OVERLAY_SIZE : COLLAPSED_OVERLAY_SIZE;
+    const size = isCardExpanded
+      ? EXPANDED_OVERLAY_SIZE
+      : COLLAPSED_OVERLAY_SIZE;
     void bridge.resizeOverlayWindow(size.width, size.height);
   }, [bridge, isCardExpanded]);
 
   const dotStatus: DotStatus =
-    alerts.length > 0 ? 'unread_alert' : workingCount > 0 ? 'working' : 'idle';
+    alerts.length > 0 ? "unread_alert" : workingCount > 0 ? "working" : "idle";
 
   useEffect(() => {
     setErrorMessage(null);
@@ -283,10 +311,12 @@ export function SmallDotShell({
     try {
       const result = await bridge.submitReply(reply);
       if (!result.ok) {
-        setErrorMessage(result.error ?? 'Failed to deliver Reply');
+        setErrorMessage(result.error ?? "Failed to deliver Reply");
       }
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to deliver Reply');
+      setErrorMessage(
+        err instanceof Error ? err.message : "Failed to deliver Reply"
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -297,10 +327,12 @@ export function SmallDotShell({
     try {
       const result = await bridge.jumpToAlert(alertId);
       if (!result.ok) {
-        setErrorMessage(result.error ?? 'Failed to jump to Orca');
+        setErrorMessage(result.error ?? "Failed to jump to Orca");
       }
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to jump to Orca');
+      setErrorMessage(
+        err instanceof Error ? err.message : "Failed to jump to Orca"
+      );
     }
   };
 
@@ -333,7 +365,7 @@ export function SmallDotShell({
 
   hotkeyActionHandlerRef.current = (action: HotkeyAction) => {
     switch (action.type) {
-      case 'quick_choice': {
+      case "quick_choice": {
         if (!activeAlert || isSubmitting) {
           return;
         }
@@ -348,14 +380,14 @@ export function SmallDotShell({
         });
         return;
       }
-      case 'dismiss': {
+      case "dismiss": {
         if (!activeAlert) {
           return;
         }
         handleDismiss(activeAlert.id);
         return;
       }
-      case 'focus_reply': {
+      case "focus_reply": {
         if (alerts.length === 0) {
           return;
         }
@@ -390,7 +422,9 @@ export function SmallDotShell({
           isSubmitting={isSubmitting}
           errorMessage={errorMessage}
           onPrev={() => setCurrentIndex((idx) => Math.max(0, idx - 1))}
-          onNext={() => setCurrentIndex((idx) => Math.min(alerts.length - 1, idx + 1))}
+          onNext={() =>
+            setCurrentIndex((idx) => Math.min(alerts.length - 1, idx + 1))
+          }
           onDismiss={handleDismiss}
           onReply={(reply) => {
             void handleReply(reply);

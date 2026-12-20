@@ -33,19 +33,19 @@ function clamp(value: number, min: number, max: number): number {
 function selectTargetMonitor(
   targetCenterX: number,
   targetY: number,
-  monitors: readonly MonitorBounds[],
+  monitors: readonly MonitorBounds[]
 ): MonitorBounds | null {
   if (monitors.length === 0) {
     return null;
   }
 
   const horizontalMatches = monitors.filter(
-    (m) => targetCenterX >= m.x && targetCenterX < m.x + m.width,
+    (m) => targetCenterX >= m.x && targetCenterX < m.x + m.width
   );
 
   if (horizontalMatches.length > 0) {
     const exact = horizontalMatches.find(
-      (m) => targetY >= m.y && targetY < m.y + m.height,
+      (m) => targetY >= m.y && targetY < m.y + m.height
     );
     if (exact) {
       return exact;
@@ -54,12 +54,16 @@ function selectTargetMonitor(
     return horizontalMatches.reduce((best, candidate) =>
       Math.abs(targetY - candidate.y) < Math.abs(targetY - best.y)
         ? candidate
-        : best,
+        : best
     );
   }
 
   return monitors.reduce((best, candidate) => {
-    const bestClampedX = clamp(targetCenterX, best.x, Math.max(best.x, best.x + best.width - 1));
+    const bestClampedX = clamp(
+      targetCenterX,
+      best.x,
+      Math.max(best.x, best.x + best.width - 1)
+    );
     const bestDx = targetCenterX - bestClampedX;
     const bestDy = targetY - best.y;
     const bestDistSq = bestDx * bestDx + bestDy * bestDy;
@@ -67,7 +71,7 @@ function selectTargetMonitor(
     const candClampedX = clamp(
       targetCenterX,
       candidate.x,
-      Math.max(candidate.x, candidate.x + candidate.width - 1),
+      Math.max(candidate.x, candidate.x + candidate.width - 1)
     );
     const candDx = targetCenterX - candClampedX;
     const candDy = targetY - candidate.y;
@@ -81,7 +85,7 @@ export function snapToTopEdge(
   targetCenterX: number,
   targetY: number,
   windowWidth: number,
-  monitors: readonly MonitorBounds[],
+  monitors: readonly MonitorBounds[]
 ): SnappedPosition | null {
   const monitor = selectTargetMonitor(targetCenterX, targetY, monitors);
   if (!monitor) {
@@ -93,7 +97,8 @@ export function snapToTopEdge(
   const maxX = monitor.x + travel;
   const desiredLeft = Math.round(targetCenterX - windowWidth / 2);
   const clampedX = clamp(desiredLeft, minX, maxX);
-  const normalizedX = travel > 0 ? clamp((clampedX - minX) / travel, 0, 1) : 0.5;
+  const normalizedX =
+    travel > 0 ? clamp((clampedX - minX) / travel, 0, 1) : 0.5;
 
   return {
     x: clampedX,
@@ -108,7 +113,7 @@ export function snapToTopEdge(
 export function restorePlacement(
   saved: DotPlacement | null | undefined,
   windowWidth: number,
-  monitors: readonly MonitorBounds[],
+  monitors: readonly MonitorBounds[]
 ): SnappedPosition | null {
   if (monitors.length === 0) {
     return null;

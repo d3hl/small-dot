@@ -1,13 +1,19 @@
-import { randomUUID } from 'node:crypto';
-import WebSocket from 'ws';
-import type { OrcaWorkerApi, PluginEvents } from 'orca/worker';
-import { wsEnvelopeSchema, type Alert, type Reply, type Source, type WsEnvelope } from '@small-dot/protocol';
-import { createOrcaCliChatAdapter, type ChatAgentAdapter } from './chatAdapter';
-import { extractDoneSummary, extractPromptAndChoices } from './transcript';
+import { randomUUID } from "node:crypto";
+import WebSocket from "ws";
+import type { OrcaWorkerApi, PluginEvents } from "orca/worker";
+import {
+  wsEnvelopeSchema,
+  type Alert,
+  type Reply,
+  type Source,
+  type WsEnvelope,
+} from "@small-dot/protocol";
+import { createOrcaCliChatAdapter, type ChatAgentAdapter } from "./chatAdapter";
+import { extractDoneSummary, extractPromptAndChoices } from "./transcript";
 
-export type { ChatAgentAdapter } from './chatAdapter';
+export type { ChatAgentAdapter } from "./chatAdapter";
 
-const DEFAULT_BRIDGE_URL = 'ws://127.0.0.1:19420/ws';
+const DEFAULT_BRIDGE_URL = "ws://127.0.0.1:19420/ws";
 const DEFAULT_RECONNECT_BASE_MS = 1_000;
 const DEFAULT_RECONNECT_MAX_MS = 30_000;
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
@@ -32,24 +38,25 @@ interface BridgeConfig {
   bearerToken: string;
 }
 
-type AgentStatusChangedEvent = PluginEvents['agent.status.changed'];
+type AgentStatusChangedEvent = PluginEvents["agent.status.changed"];
 
 async function loadBridgeConfig(orca: OrcaWorkerApi): Promise<BridgeConfig> {
-  const { settings } = await orca.host.call('settings.get');
-  const rawUrl = typeof settings.bridgeUrl === 'string' ? settings.bridgeUrl.trim() : '';
+  const { settings } = await orca.host.call("settings.get");
+  const rawUrl =
+    typeof settings.bridgeUrl === "string" ? settings.bridgeUrl.trim() : "";
   const bridgeUrl = rawUrl.length > 0 ? rawUrl : DEFAULT_BRIDGE_URL;
 
-  let bearerToken = '';
+  let bearerToken = "";
   try {
-    const secret = await orca.host.call('secrets.get', { key: 'bearerToken' });
-    if (typeof secret.value === 'string' && secret.value.trim().length > 0) {
+    const secret = await orca.host.call("secrets.get", { key: "bearerToken" });
+    if (typeof secret.value === "string" && secret.value.trim().length > 0) {
       bearerToken = secret.value.trim();
     }
   } catch {
     // Headless Linux or unavailable keyring falls back to settings.
   }
 
-  if (bearerToken.length === 0 && typeof settings.bearerToken === 'string') {
+  if (bearerToken.length === 0 && typeof settings.bearerToken === "string") {
     bearerToken = settings.bearerToken.trim();
   }
 
@@ -58,11 +65,13 @@ async function loadBridgeConfig(orca: OrcaWorkerApi): Promise<BridgeConfig> {
 
 function buildSource(event: AgentStatusChangedEvent): Source {
   const id = event.terminalId ?? event.sessionId ?? event.paneKey;
-  const name = event.title?.trim() || (event.terminalId ? `Agent (${event.terminalId})` : 'Orca Agent');
+  const name =
+    event.title?.trim() ||
+    (event.terminalId ? `Agent (${event.terminalId})` : "Orca Agent");
   const source: Source = {
     id,
     name,
-    kind: 'orca_agent',
+    kind: "orca_agent",
   };
   if (event.workspaceId) {
     source.workspaceId = event.workspaceId;
@@ -80,7 +89,8 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
   const chatAdapter = options.chatAdapter ?? createOrcaCliChatAdapter();
   const reconnectBaseMs = options.reconnectBaseMs ?? DEFAULT_RECONNECT_BASE_MS;
   const reconnectMaxMs = options.reconnectMaxMs ?? DEFAULT_RECONNECT_MAX_MS;
-  const heartbeatIntervalMs = options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
+  const heartbeatIntervalMs =
+    options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
 
   let socket: WebSocket | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -88,7 +98,7 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
   let reconnectAttempt = 0;
   let active = false;
   let api: OrcaWorkerApi | null = null;
-  let config: BridgeConfig = { bridgeUrl: DEFAULT_BRIDGE_URL, bearerToken: '' };
+  let config: BridgeConfig = { bridgeUrl: DEFAULT_BRIDGE_URL, bearerToken: "" };
   const pendingOutbound: WsEnvelope[] = [];
   const MAX_PENDING_OUTBOUND = 50;
   const alertSources = new Map<string, Source>();
@@ -106,15 +116,15 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
 
   const safeStatusUpdate = (
     text: string,
-    tone: 'neutral' | 'success' | 'warning' | 'danger',
-    tooltip: string,
+    tone: "neutral" | "success" | "warning" | "danger",
+    tooltip: string
   ): void => {
     if (!active || !api) return;
     void api.host
-      .call('statusBar.update', {
-        id: 'connection',
+      .call("statusBar.update", {
+        id: "connection",
         text,
-        icon: 'plug',
+        icon: "plug",
         tone,
         tooltip,
       })
@@ -123,9 +133,16 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
       });
   };
 
-  const sendEnvelope = (envelope: WsEnvelope, queueIfDisconnected = true): boolean => {
+  const sendEnvelope = (
+    envelope: WsEnvelope,
+    queueIfDisconnected = true
+  ): boolean => {
     if (!socket || socket.readyState !== WebSocket.OPEN) {
-      if (queueIfDisconnected && envelope.type !== 'ping' && envelope.type !== 'pong') {
+      if (
+        queueIfDisconnected &&
+        envelope.type !== "ping" &&
+        envelope.type !== "pong"
+      ) {
         if (pendingOutbound.length >= MAX_PENDING_OUTBOUND) {
           pendingOutbound.shift();
         }
@@ -158,9 +175,16 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
 
   const scheduleReconnect = (): void => {
     if (!active || reconnectTimer !== null) return;
-    const delay = Math.min(reconnectBaseMs * 2 ** reconnectAttempt, reconnectMaxMs);
+    const delay = Math.min(
+      reconnectBaseMs * 2 ** reconnectAttempt,
+      reconnectMaxMs
+    );
     reconnectAttempt += 1;
-    safeStatusUpdate('Small Dot', 'warning', `Reconnecting to ${config.bridgeUrl} in ${delay}ms`);
+    safeStatusUpdate(
+      "Small Dot",
+      "warning",
+      `Reconnecting to ${config.bridgeUrl} in ${delay}ms`
+    );
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
       connect();
@@ -173,18 +197,18 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
       clearInterval(heartbeatTimer);
     }
     heartbeatTimer = setInterval(() => {
-      sendEnvelope({ type: 'ping', ts: Date.now() });
+      sendEnvelope({ type: "ping", ts: Date.now() });
     }, heartbeatIntervalMs);
     heartbeatTimer.unref?.();
   };
 
   const readRecentLines = async (
     orca: OrcaWorkerApi,
-    event: AgentStatusChangedEvent,
+    event: AgentStatusChangedEvent
   ): Promise<string[]> => {
     if (event.terminalId) {
       try {
-        const res = await orca.host.call('terminal.read', {
+        const res = await orca.host.call("terminal.read", {
           terminalId: event.terminalId,
           maxLines: TERMINAL_READ_MAX_LINES,
         });
@@ -195,7 +219,10 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
     }
     if (event.sessionId) {
       try {
-        return await chatAdapter.readTranscript(event.sessionId, CHAT_READ_LIMIT);
+        return await chatAdapter.readTranscript(
+          event.sessionId,
+          CHAT_READ_LIMIT
+        );
       } catch {
         return [];
       }
@@ -205,65 +232,71 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
 
   const handleAgentStatusChanged = async (
     orca: OrcaWorkerApi,
-    event: AgentStatusChangedEvent,
+    event: AgentStatusChangedEvent
   ): Promise<void> => {
     const source = buildSource(event);
     const activityEnvelope: WsEnvelope = event.workspaceId
       ? {
-          type: 'agent.activity',
+          type: "agent.activity",
           sourceId: source.id,
-          working: event.state === 'working',
+          working: event.state === "working",
           workspaceId: event.workspaceId,
         }
       : {
-          type: 'agent.activity',
+          type: "agent.activity",
           sourceId: source.id,
-          working: event.state === 'working',
+          working: event.state === "working",
         };
 
     sendEnvelope(activityEnvelope);
 
-    if (event.state === 'waiting' || event.state === 'blocked') {
+    if (event.state === "waiting" || event.state === "blocked") {
       const lines = await readRecentLines(orca, event);
-      const extracted = extractPromptAndChoices(lines, 'Agent is waiting for input');
+      const extracted = extractPromptAndChoices(
+        lines,
+        "Agent is waiting for input"
+      );
       const alert: Alert = {
         id: randomUUID(),
-        kind: 'input_needed',
+        kind: "input_needed",
         source,
         message: extracted.message,
         ...(extracted.choices ? { choices: extracted.choices } : {}),
         createdAt: new Date(event.receivedAt || Date.now()).toISOString(),
       };
       rememberAlertSource(alert.id, source);
-      sendEnvelope({ type: 'alert.created', alert });
+      sendEnvelope({ type: "alert.created", alert });
       return;
     }
 
-    if (event.state === 'done') {
+    if (event.state === "done") {
       const lines = await readRecentLines(orca, event);
       const outcomeSuffix =
-        event.mainAgent?.outcome && event.mainAgent.outcome !== 'success'
+        event.mainAgent?.outcome && event.mainAgent.outcome !== "success"
           ? ` (${event.mainAgent.outcome})`
-          : '';
+          : "";
       const fallback = `Task finished${outcomeSuffix}`;
       const message = extractDoneSummary(lines, fallback);
       const alert: Alert = {
         id: randomUUID(),
-        kind: 'task_done',
+        kind: "task_done",
         source,
         message,
         createdAt: new Date(event.receivedAt || Date.now()).toISOString(),
       };
       rememberAlertSource(alert.id, source);
-      sendEnvelope({ type: 'alert.created', alert });
+      sendEnvelope({ type: "alert.created", alert });
     }
   };
 
-  const handleReplySend = async (orca: OrcaWorkerApi, reply: Reply): Promise<void> => {
+  const handleReplySend = async (
+    orca: OrcaWorkerApi,
+    reply: Reply
+  ): Promise<void> => {
     const source = alertSources.get(reply.alertId);
     if (!source) {
       sendEnvelope({
-        type: 'reply.ack',
+        type: "reply.ack",
         alertId: reply.alertId,
         ok: false,
         error: `Unknown alert id: ${reply.alertId}`,
@@ -273,16 +306,16 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
 
     try {
       if (source.terminalId) {
-        const res = await orca.host.call('terminal.sendText', {
+        const res = await orca.host.call("terminal.sendText", {
           terminalId: source.terminalId,
           text: reply.text,
           enter: true,
         });
         if (res.accepted) {
-          sendEnvelope({ type: 'reply.ack', alertId: reply.alertId, ok: true });
+          sendEnvelope({ type: "reply.ack", alertId: reply.alertId, ok: true });
         } else {
           sendEnvelope({
-            type: 'reply.ack',
+            type: "reply.ack",
             alertId: reply.alertId,
             ok: false,
             error: `Terminal ${source.terminalId} did not accept input`,
@@ -293,12 +326,12 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
 
       if (source.sessionId) {
         await chatAdapter.sendReply(source.sessionId, reply.text);
-        sendEnvelope({ type: 'reply.ack', alertId: reply.alertId, ok: true });
+        sendEnvelope({ type: "reply.ack", alertId: reply.alertId, ok: true });
         return;
       }
 
       sendEnvelope({
-        type: 'reply.ack',
+        type: "reply.ack",
         alertId: reply.alertId,
         ok: false,
         error: `Alert source ${source.id} has no reply target`,
@@ -306,7 +339,7 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       sendEnvelope({
-        type: 'reply.ack',
+        type: "reply.ack",
         alertId: reply.alertId,
         ok: false,
         error: message,
@@ -314,12 +347,19 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
     }
   };
 
-  const handleJumpRequest = async (orca: OrcaWorkerApi, source: Source): Promise<void> => {
+  const handleJumpRequest = async (
+    orca: OrcaWorkerApi,
+    source: Source
+  ): Promise<void> => {
     try {
       if (source.terminalId) {
-        await orca.host.call('terminal.focus', { terminalId: source.terminalId });
+        await orca.host.call("terminal.focus", {
+          terminalId: source.terminalId,
+        });
       } else if (source.workspaceId) {
-        await orca.host.call('workspace.open', { workspaceId: source.workspaceId });
+        await orca.host.call("workspace.open", {
+          workspaceId: source.workspaceId,
+        });
       } else if (chatAdapter.onJump) {
         await chatAdapter.onJump(source);
       } else {
@@ -331,7 +371,9 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
     }
   };
 
-  const handleIncomingMessage = async (raw: WebSocket.RawData): Promise<void> => {
+  const handleIncomingMessage = async (
+    raw: WebSocket.RawData
+  ): Promise<void> => {
     if (!api) return;
     let parsedJson: unknown;
     try {
@@ -344,11 +386,11 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
       return;
     }
     const envelope = parsed.data;
-    if (envelope.type === 'ping') {
-      sendEnvelope({ type: 'pong', ts: envelope.ts }, false);
-    } else if (envelope.type === 'reply.send') {
+    if (envelope.type === "ping") {
+      sendEnvelope({ type: "pong", ts: envelope.ts }, false);
+    } else if (envelope.type === "reply.send") {
       await handleReplySend(api, envelope.reply);
-    } else if (envelope.type === 'jump.request') {
+    } else if (envelope.type === "jump.request") {
       await handleJumpRequest(api, envelope.source);
     }
   };
@@ -361,25 +403,32 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
         ? { Authorization: `Bearer ${config.bearerToken}` }
         : undefined;
 
-    const ws = new WebSocket(config.bridgeUrl, headers ? { headers } : undefined);
+    const ws = new WebSocket(
+      config.bridgeUrl,
+      headers ? { headers } : undefined
+    );
     socket = ws;
 
-    ws.on('open', () => {
+    ws.on("open", () => {
       if (!active || socket !== ws) {
         ws.close();
         return;
       }
       reconnectAttempt = 0;
-      safeStatusUpdate('Small Dot', 'success', `Connected to ${config.bridgeUrl}`);
+      safeStatusUpdate(
+        "Small Dot",
+        "success",
+        `Connected to ${config.bridgeUrl}`
+      );
       flushPendingOutbound();
       startHeartbeat();
     });
 
-    ws.on('message', (data) => {
+    ws.on("message", (data) => {
       void handleIncomingMessage(data);
     });
 
-    ws.on('close', () => {
+    ws.on("close", () => {
       if (socket === ws) {
         socket = null;
       }
@@ -390,7 +439,7 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
       scheduleReconnect();
     });
 
-    ws.on('error', () => {
+    ws.on("error", () => {
       // 'close' event follows and schedules reconnect.
     });
   };
@@ -400,15 +449,17 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
     api = orca;
     config = await loadBridgeConfig(orca);
 
-    await orca.host.call('statusBar.update', {
-      id: 'connection',
-      text: 'Small Dot',
-      icon: 'plug',
-      tone: 'neutral',
+    await orca.host.call("statusBar.update", {
+      id: "connection",
+      text: "Small Dot",
+      icon: "plug",
+      tone: "neutral",
       tooltip: `Connecting to ${config.bridgeUrl}`,
     });
 
-    orca.events.on('agent.status.changed', (event) => handleAgentStatusChanged(orca, event));
+    orca.events.on("agent.status.changed", (event) =>
+      handleAgentStatusChanged(orca, event)
+    );
 
     connect();
   };
@@ -420,7 +471,7 @@ export function createWorker(options: WorkerOptions = {}): WorkerModule {
       const ws = socket;
       socket = null;
       ws.removeAllListeners();
-      ws.on('error', () => {
+      ws.on("error", () => {
         // Swallow expected close-before-open error during teardown.
       });
       ws.terminate();

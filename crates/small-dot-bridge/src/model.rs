@@ -173,7 +173,9 @@ impl Alert {
     }
 }
 
-fn normalize_choices(choices: Option<Vec<QuickChoice>>) -> Result<Option<Vec<QuickChoice>>, String> {
+fn normalize_choices(
+    choices: Option<Vec<QuickChoice>>,
+) -> Result<Option<Vec<QuickChoice>>, String> {
     match choices {
         Some(list) => {
             if list.len() > 4 {
@@ -185,9 +187,7 @@ fn normalize_choices(choices: Option<Vec<QuickChoice>>) -> Result<Option<Vec<Qui
                 let label = choice.label.trim().to_string();
                 let value = choice.value.trim().to_string();
                 if id.is_empty() || label.is_empty() || value.is_empty() {
-                    return Err(
-                        "each choice must have non-empty id, label, and value".to_string()
-                    );
+                    return Err("each choice must have non-empty id, label, and value".to_string());
                 }
                 normalized.push(QuickChoice { id, label, value });
             }

@@ -9,26 +9,31 @@ import {
   type BridgeSettings,
   type HotkeyBindings,
   type HotkeyFieldKey,
-} from '@small-dot/protocol';
-import { useEffect, useMemo, useState } from 'react';
-import type { DesktopBridge } from '../bridge/tauriBridge';
+} from "@small-dot/protocol";
+import { useEffect, useMemo, useState } from "react";
+import type { DesktopBridge } from "../bridge/tauriBridge";
 
 interface SettingsViewProps {
   bridge: DesktopBridge;
 }
 
-const QUICK_CHOICE_FIELDS: ReadonlyArray<{ label: string; fieldKey: HotkeyFieldKey }> = [
-  { label: 'Quick Choice 1', fieldKey: 'quickChoices.0' },
-  { label: 'Quick Choice 2', fieldKey: 'quickChoices.1' },
-  { label: 'Quick Choice 3', fieldKey: 'quickChoices.2' },
-  { label: 'Quick Choice 4', fieldKey: 'quickChoices.3' },
+const QUICK_CHOICE_FIELDS: ReadonlyArray<{
+  label: string;
+  fieldKey: HotkeyFieldKey;
+}> = [
+  { label: "Quick Choice 1", fieldKey: "quickChoices.0" },
+  { label: "Quick Choice 2", fieldKey: "quickChoices.1" },
+  { label: "Quick Choice 3", fieldKey: "quickChoices.2" },
+  { label: "Quick Choice 4", fieldKey: "quickChoices.3" },
 ];
 
 export function SettingsView({ bridge }: SettingsViewProps) {
-  const [savedSettings, setSavedSettings] = useState<BridgeSettings | null>(null);
+  const [savedSettings, setSavedSettings] = useState<BridgeSettings | null>(
+    null
+  );
   const [bindHost, setBindHost] = useState(DEFAULT_BRIDGE_HOST);
   const [portInput, setPortInput] = useState(String(DEFAULT_BRIDGE_PORT));
-  const [bearerToken, setBearerToken] = useState('');
+  const [bearerToken, setBearerToken] = useState("");
   const [allowUnauthLocalhost, setAllowUnauthLocalhost] = useState(false);
 
   const [savingBridge, setSavingBridge] = useState(false);
@@ -38,8 +43,12 @@ export function SettingsView({ bridge }: SettingsViewProps) {
   const [bridgeMessage, setBridgeMessage] = useState<string | null>(null);
   const [bridgeError, setBridgeError] = useState<string | null>(null);
 
-  const [savedHotkeys, setSavedHotkeys] = useState<HotkeyBindings>(DEFAULT_HOTKEY_BINDINGS);
-  const [hotkeys, setHotkeys] = useState<HotkeyBindings>(DEFAULT_HOTKEY_BINDINGS);
+  const [savedHotkeys, setSavedHotkeys] = useState<HotkeyBindings>(
+    DEFAULT_HOTKEY_BINDINGS
+  );
+  const [hotkeys, setHotkeys] = useState<HotkeyBindings>(
+    DEFAULT_HOTKEY_BINDINGS
+  );
   const [savingHotkeys, setSavingHotkeys] = useState(false);
   const [hotkeysMessage, setHotkeysMessage] = useState<string | null>(null);
   const [hotkeysError, setHotkeysError] = useState<string | null>(null);
@@ -108,14 +117,19 @@ export function SettingsView({ bridge }: SettingsViewProps) {
   const canSaveBridge =
     !savingBridge && hostError === null && portError === null && bridgeDirty;
 
-  const hotkeyErrors = useMemo(() => validateHotkeyBindings(hotkeys), [hotkeys]);
+  const hotkeyErrors = useMemo(
+    () => validateHotkeyBindings(hotkeys),
+    [hotkeys]
+  );
   const hasHotkeyErrors = Object.keys(hotkeyErrors).length > 0;
 
   const hotkeysDirty = useMemo(() => {
     return (
       hotkeys.dismiss !== savedHotkeys.dismiss ||
       hotkeys.focusReply !== savedHotkeys.focusReply ||
-      hotkeys.quickChoices.some((val, idx) => val !== savedHotkeys.quickChoices[idx])
+      hotkeys.quickChoices.some(
+        (val, idx) => val !== savedHotkeys.quickChoices[idx]
+      )
     );
   }, [hotkeys, savedHotkeys]);
 
@@ -126,10 +140,13 @@ export function SettingsView({ bridge }: SettingsViewProps) {
     if (!trimmed) {
       return DEFAULT_BRIDGE_HOST;
     }
-    return trimmed.includes(':') ? `[${trimmed}]` : trimmed;
+    return trimmed.includes(":") ? `[${trimmed}]` : trimmed;
   }, [bindHost]);
 
-  const displayPort = Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : DEFAULT_BRIDGE_PORT;
+  const displayPort =
+    Number.isInteger(parsedPort) && parsedPort > 0
+      ? parsedPort
+      : DEFAULT_BRIDGE_PORT;
   const pairingWsUrl = `ws://${displayHost}:${displayPort}/ws`;
 
   const handleSaveBridgeSettings = async () => {
@@ -151,16 +168,16 @@ export function SettingsView({ bridge }: SettingsViewProps) {
       setAllowUnauthLocalhost(result.settings.allowUnauthenticatedLocalhost);
       setBridgeMessage(
         result.restartRequired
-          ? 'Settings saved. Restart Small Dot to bind the new address or port.'
-          : 'Bridge settings saved.',
+          ? "Settings saved. Restart Small Dot to bind the new address or port."
+          : "Bridge settings saved."
       );
     } catch (err) {
       setBridgeError(
-        typeof err === 'string'
+        typeof err === "string"
           ? err
           : err instanceof Error
             ? err.message
-            : 'Failed to save bridge settings',
+            : "Failed to save bridge settings"
       );
     } finally {
       setSavingBridge(false);
@@ -176,7 +193,7 @@ export function SettingsView({ bridge }: SettingsViewProps) {
       setCopiedToken(true);
       setTimeout(() => setCopiedToken(false), 1800);
     } catch {
-      setBridgeError('Unable to copy bearer token to clipboard');
+      setBridgeError("Unable to copy bearer token to clipboard");
     }
   };
 
@@ -186,7 +203,7 @@ export function SettingsView({ bridge }: SettingsViewProps) {
       setCopiedWsUrl(true);
       setTimeout(() => setCopiedWsUrl(false), 1800);
     } catch {
-      setBridgeError('Unable to copy WebSocket URL to clipboard');
+      setBridgeError("Unable to copy WebSocket URL to clipboard");
     }
   };
 
@@ -202,14 +219,16 @@ export function SettingsView({ bridge }: SettingsViewProps) {
       setSavedSettings(updated);
       setBearerToken(updated.bearerToken);
       setCopiedToken(false);
-      setBridgeMessage('Bearer token rotated. Existing clients must reconnect with the new token.');
+      setBridgeMessage(
+        "Bearer token rotated. Existing clients must reconnect with the new token."
+      );
     } catch (err) {
       setBridgeError(
-        typeof err === 'string'
+        typeof err === "string"
           ? err
           : err instanceof Error
             ? err.message
-            : 'Failed to rotate bearer token',
+            : "Failed to rotate bearer token"
       );
     } finally {
       setRotatingToken(false);
@@ -220,7 +239,12 @@ export function SettingsView({ bridge }: SettingsViewProps) {
     setHotkeysError(null);
     setHotkeysMessage(null);
     setHotkeys((prev) => {
-      const nextChoices = [...prev.quickChoices] as [string, string, string, string];
+      const nextChoices = [...prev.quickChoices] as [
+        string,
+        string,
+        string,
+        string,
+      ];
       nextChoices[index] = value;
       return {
         ...prev,
@@ -254,14 +278,14 @@ export function SettingsView({ bridge }: SettingsViewProps) {
       const updated = await bridge.updateHotkeyBindings(payload);
       setSavedHotkeys(updated);
       setHotkeys(updated);
-      setHotkeysMessage('Global hotkeys updated.');
+      setHotkeysMessage("Global hotkeys updated.");
     } catch (err) {
       setHotkeysError(
-        typeof err === 'string'
+        typeof err === "string"
           ? err
           : err instanceof Error
             ? err.message
-            : 'Failed to update global hotkeys',
+            : "Failed to update global hotkeys"
       );
     } finally {
       setSavingHotkeys(false);
@@ -272,7 +296,12 @@ export function SettingsView({ bridge }: SettingsViewProps) {
     setHotkeysError(null);
     setHotkeysMessage(null);
     setHotkeys({
-      quickChoices: [...DEFAULT_HOTKEY_BINDINGS.quickChoices] as [string, string, string, string],
+      quickChoices: [...DEFAULT_HOTKEY_BINDINGS.quickChoices] as [
+        string,
+        string,
+        string,
+        string,
+      ],
       dismiss: DEFAULT_HOTKEY_BINDINGS.dismiss,
       focusReply: DEFAULT_HOTKEY_BINDINGS.focusReply,
     });
@@ -284,13 +313,18 @@ export function SettingsView({ bridge }: SettingsViewProps) {
       className="h-screen w-full overflow-y-auto bg-zinc-950 px-6 py-5 text-zinc-100 select-text"
     >
       <header className="mb-5 border-b border-zinc-800 pb-3">
-        <h1 className="text-lg font-semibold tracking-tight text-white">Small Dot Settings</h1>
+        <h1 className="text-lg font-semibold tracking-tight text-white">
+          Small Dot Settings
+        </h1>
         <p className="mt-0.5 text-xs text-zinc-400">
           Configure bridge pairing, authentication, and global hotkeys.
         </p>
       </header>
 
-      <section aria-labelledby="bridge-settings-heading" className="mb-6 space-y-4">
+      <section
+        aria-labelledby="bridge-settings-heading"
+        className="mb-6 space-y-4"
+      >
         <h2
           id="bridge-settings-heading"
           className="text-xs font-semibold tracking-wider text-zinc-400 uppercase"
@@ -300,7 +334,10 @@ export function SettingsView({ bridge }: SettingsViewProps) {
 
         <div className="grid grid-cols-3 gap-3">
           <div className="col-span-2">
-            <label htmlFor="bind-host" className="mb-1 block text-xs font-medium text-zinc-300">
+            <label
+              htmlFor="bind-host"
+              className="mb-1 block text-xs font-medium text-zinc-300"
+            >
               Bind Address
             </label>
             <input
@@ -323,7 +360,10 @@ export function SettingsView({ bridge }: SettingsViewProps) {
           </div>
 
           <div>
-            <label htmlFor="bind-port" className="mb-1 block text-xs font-medium text-zinc-300">
+            <label
+              htmlFor="bind-port"
+              className="mb-1 block text-xs font-medium text-zinc-300"
+            >
               Port
             </label>
             <input
@@ -348,7 +388,10 @@ export function SettingsView({ bridge }: SettingsViewProps) {
         </div>
 
         <div>
-          <label htmlFor="pairing-ws-url" className="mb-1 block text-xs font-medium text-zinc-300">
+          <label
+            htmlFor="pairing-ws-url"
+            className="mb-1 block text-xs font-medium text-zinc-300"
+          >
             WebSocket Pairing URL
           </label>
           <div className="flex gap-2">
@@ -366,13 +409,16 @@ export function SettingsView({ bridge }: SettingsViewProps) {
               }}
               className="shrink-0 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
             >
-              {copiedWsUrl ? 'Copied' : 'Copy URL'}
+              {copiedWsUrl ? "Copied" : "Copy URL"}
             </button>
           </div>
         </div>
 
         <div>
-          <label htmlFor="bearer-token" className="mb-1 block text-xs font-medium text-zinc-300">
+          <label
+            htmlFor="bearer-token"
+            className="mb-1 block text-xs font-medium text-zinc-300"
+          >
             Bearer Token
           </label>
           <div className="flex gap-2">
@@ -392,7 +438,7 @@ export function SettingsView({ bridge }: SettingsViewProps) {
               disabled={!bearerToken}
               className="shrink-0 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-50"
             >
-              {copiedToken ? 'Copied' : 'Copy Token'}
+              {copiedToken ? "Copied" : "Copy Token"}
             </button>
             <button
               type="button"
@@ -402,11 +448,15 @@ export function SettingsView({ bridge }: SettingsViewProps) {
               disabled={rotatingToken}
               className="shrink-0 rounded-md border border-amber-700/70 bg-amber-950/60 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-900/70 disabled:opacity-50"
             >
-              {rotatingToken ? 'Rotating…' : 'Rotate Token'}
+              {rotatingToken ? "Rotating…" : "Rotate Token"}
             </button>
           </div>
           <p className="mt-1 text-[11px] text-zinc-400">
-            Required via <code className="text-zinc-300">Authorization: Bearer &lt;token&gt;</code> on all non-loopback HTTP and WebSocket connections.
+            Required via{" "}
+            <code className="text-zinc-300">
+              Authorization: Bearer &lt;token&gt;
+            </code>{" "}
+            on all non-loopback HTTP and WebSocket connections.
           </p>
         </div>
 
@@ -423,9 +473,12 @@ export function SettingsView({ bridge }: SettingsViewProps) {
             className="mt-0.5 h-4 w-4 rounded border-zinc-600 bg-zinc-900 text-sky-500"
           />
           <span className="text-xs leading-relaxed text-zinc-200">
-            Allow unauthenticated localhost (<code className="text-zinc-300">127.0.0.1</code>) webhook requests
+            Allow unauthenticated localhost (
+            <code className="text-zinc-300">127.0.0.1</code>) webhook requests
             <span className="block text-[11px] text-zinc-400">
-              Permits local scripts to POST to <code>/alerts</code> without a bearer token. Non-loopback and WebSocket connections always require the bearer token.
+              Permits local scripts to POST to <code>/alerts</code> without a
+              bearer token. Non-loopback and WebSocket connections always
+              require the bearer token.
             </span>
           </span>
         </label>
@@ -450,7 +503,7 @@ export function SettingsView({ bridge }: SettingsViewProps) {
             }}
             className="rounded-md bg-sky-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {savingBridge ? 'Saving…' : 'Save Bridge Settings'}
+            {savingBridge ? "Saving…" : "Save Bridge Settings"}
           </button>
         </div>
       </section>
@@ -481,14 +534,19 @@ export function SettingsView({ bridge }: SettingsViewProps) {
             const inputId = `hotkey-choice-${index + 1}`;
             return (
               <div key={inputId}>
-                <label htmlFor={inputId} className="mb-1 block text-xs font-medium text-zinc-300">
+                <label
+                  htmlFor={inputId}
+                  className="mb-1 block text-xs font-medium text-zinc-300"
+                >
                   {label}
                 </label>
                 <input
                   id={inputId}
                   type="text"
                   value={hotkeys.quickChoices[index]}
-                  onChange={(e) => handleQuickChoiceChange(index, e.target.value)}
+                  onChange={(e) =>
+                    handleQuickChoiceChange(index, e.target.value)
+                  }
                   className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
                 />
                 {error && (
@@ -571,7 +629,7 @@ export function SettingsView({ bridge }: SettingsViewProps) {
             }}
             className="rounded-md bg-sky-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {savingHotkeys ? 'Saving…' : 'Save Hotkeys'}
+            {savingHotkeys ? "Saving…" : "Save Hotkeys"}
           </button>
         </div>
       </section>

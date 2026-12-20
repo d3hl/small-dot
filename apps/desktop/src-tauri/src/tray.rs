@@ -50,7 +50,13 @@ pub fn setup_system_tray(
     let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
-        &[&dnd_item, &mute_item, &separator, &settings_item, &quit_item],
+        &[
+            &dnd_item,
+            &mute_item,
+            &separator,
+            &settings_item,
+            &quit_item,
+        ],
     )?;
 
     let mut builder = TrayIconBuilder::with_id("small-dot-tray")

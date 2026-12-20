@@ -4,7 +4,7 @@ Issues for this repo live in **Linear**:
 
 - **Workspace**: `d3space`
 - **Team**: `D3space` (`D3S`)
-- **Project**: `small dot` *(note: not yet listed in `orca linear project list` — create the project in Linear if it doesn't exist yet)*
+- **Project**: `small dot`
 
 ## Commands
 

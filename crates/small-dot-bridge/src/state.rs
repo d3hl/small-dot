@@ -197,7 +197,7 @@ impl AlertStore {
         for alert_id in disconnected_alert_ids {
             if let Some((_, tx)) = inner.pending_replies.remove(&alert_id) {
                 let _ = tx.send(Err(
-                    "Source disconnected before acknowledging reply".to_string(),
+                    "Source disconnected before acknowledging reply".to_string()
                 ));
             }
         }
@@ -221,7 +221,11 @@ impl AlertStore {
         }
     }
 
-    pub async fn submit_reply(&self, mut reply: Reply, ack_timeout: Duration) -> Result<(), String> {
+    pub async fn submit_reply(
+        &self,
+        mut reply: Reply,
+        ack_timeout: Duration,
+    ) -> Result<(), String> {
         reply.text = reply.text.trim().to_string();
         if reply.text.is_empty() {
             return Err("Reply text must not be empty".to_string());

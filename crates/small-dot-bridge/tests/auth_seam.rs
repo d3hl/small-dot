@@ -114,7 +114,9 @@ async fn non_loopback_http_and_websocket_requests_require_valid_bearer_token() {
             .to_string(),
         ))
         .unwrap();
-    req_no_auth.extensions_mut().insert(ConnectInfo(remote_peer));
+    req_no_auth
+        .extensions_mut()
+        .insert(ConnectInfo(remote_peer));
     let resp = app.clone().oneshot(req_no_auth).await.unwrap();
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
 

@@ -1,19 +1,22 @@
-import type { IncomingMessage } from 'node:http';
-import { assert, mockHost, mountWorker, test } from 'orca/testing';
-import { WebSocketServer, type WebSocket } from 'ws';
-import type { WsEnvelope } from '@small-dot/protocol';
-import * as main from './worker';
-import { createWorker } from './worker';
+import type { IncomingMessage } from "node:http";
+import { assert, mockHost, mountWorker, test } from "orca/testing";
+import { WebSocketServer, type WebSocket } from "ws";
+import type { WsEnvelope } from "@small-dot/protocol";
+import * as main from "./worker";
+import { createWorker } from "./worker";
 
 interface TestBridgeServer {
   url: string;
   port: number;
   connections: Array<{ ws: WebSocket; req: IncomingMessage }>;
   received: WsEnvelope[];
-  waitForConnection(index?: number, timeoutMs?: number): Promise<{ ws: WebSocket; req: IncomingMessage }>;
+  waitForConnection(
+    index?: number,
+    timeoutMs?: number
+  ): Promise<{ ws: WebSocket; req: IncomingMessage }>;
   waitForEnvelope(
     predicate: (env: WsEnvelope) => boolean,
-    timeoutMs?: number,
+    timeoutMs?: number
   ): Promise<WsEnvelope>;
   sendToLatest(envelope: WsEnvelope): void;
   closeAllClients(): void;
@@ -21,12 +24,12 @@ interface TestBridgeServer {
 }
 
 async function startTestBridgeServer(port = 0): Promise<TestBridgeServer> {
-  const wss = new WebSocketServer({ host: '127.0.0.1', port });
-  await new Promise<void>((resolve) => wss.once('listening', () => resolve()));
+  const wss = new WebSocketServer({ host: "127.0.0.1", port });
+  await new Promise<void>((resolve) => wss.once("listening", () => resolve()));
 
   const address = wss.address();
-  if (!address || typeof address === 'string') {
-    throw new Error('Expected TCP address for WebSocketServer');
+  if (!address || typeof address === "string") {
+    throw new Error("Expected TCP address for WebSocketServer");
   }
 
   const connections: Array<{ ws: WebSocket; req: IncomingMessage }> = [];
@@ -34,11 +37,11 @@ async function startTestBridgeServer(port = 0): Promise<TestBridgeServer> {
   const connWaiters: Array<() => void> = [];
   const msgWaiters: Array<() => void> = [];
 
-  wss.on('connection', (ws, req) => {
+  wss.on("connection", (ws, req) => {
     connections.push({ ws, req });
     for (const wake of connWaiters.splice(0)) wake();
 
-    ws.on('message', (data) => {
+    ws.on("message", (data) => {
       const parsed = JSON.parse(data.toString()) as WsEnvelope;
       received.push(parsed);
       for (const wake of msgWaiters.splice(0)) wake();
@@ -65,7 +68,7 @@ async function startTestBridgeServer(port = 0): Promise<TestBridgeServer> {
 
   const waitForEnvelope = async (
     predicate: (env: WsEnvelope) => boolean,
-    timeoutMs = 3_000,
+    timeoutMs = 3_000
   ) => {
     const deadline = Date.now() + timeoutMs;
     while (true) {
@@ -74,7 +77,7 @@ async function startTestBridgeServer(port = 0): Promise<TestBridgeServer> {
       const remaining = deadline - Date.now();
       if (remaining <= 0) {
         throw new Error(
-          `Timed out waiting for envelope. Received: ${JSON.stringify(received)}`,
+          `Timed out waiting for envelope. Received: ${JSON.stringify(received)}`
         );
       }
       await new Promise<void>((resolve) => {
@@ -96,7 +99,7 @@ async function startTestBridgeServer(port = 0): Promise<TestBridgeServer> {
     waitForEnvelope,
     sendToLatest(envelope: WsEnvelope) {
       const latest = connections[connections.length - 1];
-      if (!latest) throw new Error('No connected WebSocket client');
+      if (!latest) throw new Error("No connected WebSocket client");
       latest.ws.send(JSON.stringify(envelope));
     },
     closeAllClients() {
@@ -113,35 +116,35 @@ async function startTestBridgeServer(port = 0): Promise<TestBridgeServer> {
   };
 }
 
-test('connects outbound with bearer token header, sends heartbeat ping, and updates status bar', async () => {
+test("connects outbound with bearer token header, sends heartbeat ping, and updates status bar", async () => {
   const server = await startTestBridgeServer();
   let worker: Awaited<ReturnType<typeof mountWorker>> | undefined;
   try {
     const host = mockHost({
       settings: {
         bridgeUrl: server.url,
-        bearerToken: 'secret-token-123',
+        bearerToken: "secret-token-123",
       },
     });
 
     worker = await mountWorker(
       createWorker({ heartbeatIntervalMs: 50, reconnectBaseMs: 50 }),
-      { host },
+      { host }
     );
 
     const conn = await server.waitForConnection(0);
-    assert.equal(conn.req.headers.authorization, 'Bearer secret-token-123');
+    assert.equal(conn.req.headers.authorization, "Bearer secret-token-123");
 
-    const ping = await server.waitForEnvelope((env) => env.type === 'ping');
-    assert.equal(ping.type, 'ping');
+    const ping = await server.waitForEnvelope((env) => env.type === "ping");
+    assert.equal(ping.type, "ping");
 
-    const statusUpdates = host.callsOf('statusBar.update') as Array<{
+    const statusUpdates = host.callsOf("statusBar.update") as Array<{
       id: string;
       tone?: string;
     }>;
     assert.ok(
-      statusUpdates.some((u) => u.id === 'connection' && u.tone === 'success'),
-      `expected connected status bar update, got ${JSON.stringify(statusUpdates)}`,
+      statusUpdates.some((u) => u.id === "connection" && u.tone === "success"),
+      `expected connected status bar update, got ${JSON.stringify(statusUpdates)}`
     );
     assert.deepEqual(worker.refusals, []);
   } finally {
@@ -150,11 +153,11 @@ test('connects outbound with bearer token header, sends heartbeat ping, and upda
   }
 });
 
-test('default export activates cleanly when bridge is unreachable without refusals', async () => {
+test("default export activates cleanly when bridge is unreachable without refusals", async () => {
   const host = mockHost({
     settings: {
-      bridgeUrl: 'ws://127.0.0.1:1/ws',
-      bearerToken: '',
+      bridgeUrl: "ws://127.0.0.1:1/ws",
+      bearerToken: "",
     },
   });
 
@@ -163,21 +166,18 @@ test('default export activates cleanly when bridge is unreachable without refusa
   await worker.deactivate();
 });
 
-test('emits agent.activity on working and task_done alert on done transition', async () => {
+test("emits agent.activity on working and task_done alert on done transition", async () => {
   const server = await startTestBridgeServer();
   let worker: Awaited<ReturnType<typeof mountWorker>> | undefined;
   try {
     const host = mockHost({
       settings: {
         bridgeUrl: server.url,
-        bearerToken: 'tok-done',
+        bearerToken: "tok-done",
       },
       results: {
-        'terminal.read': () => ({
-          lines: [
-            'Running tests...',
-            'All 42 unit tests passed cleanly.',
-          ],
+        "terminal.read": () => ({
+          lines: ["Running tests...", "All 42 unit tests passed cleanly."],
           truncated: false,
         }),
       },
@@ -185,59 +185,62 @@ test('emits agent.activity on working and task_done alert on done transition', a
 
     worker = await mountWorker(
       createWorker({ heartbeatIntervalMs: 60_000, reconnectBaseMs: 50 }),
-      { host },
+      { host }
     );
     await server.waitForConnection(0);
 
-    await worker.emit('agent.status.changed', {
-      workspaceId: 'ws-alpha',
-      paneKey: 'pane-1',
-      terminalId: 'term-1',
-      title: 'Claude Code',
-      state: 'working',
+    await worker.emit("agent.status.changed", {
+      workspaceId: "ws-alpha",
+      paneKey: "pane-1",
+      terminalId: "term-1",
+      title: "Claude Code",
+      state: "working",
       receivedAt: 1_700_000_000_000,
     });
 
     const workingEnv = await server.waitForEnvelope(
-      (env) => env.type === 'agent.activity' && env.working === true,
+      (env) => env.type === "agent.activity" && env.working === true
     );
     assert.deepEqual(workingEnv, {
-      type: 'agent.activity',
-      sourceId: 'term-1',
+      type: "agent.activity",
+      sourceId: "term-1",
       working: true,
-      workspaceId: 'ws-alpha',
+      workspaceId: "ws-alpha",
     });
 
-    await worker.emit('agent.status.changed', {
-      workspaceId: 'ws-alpha',
-      paneKey: 'pane-1',
-      terminalId: 'term-1',
-      title: 'Claude Code',
-      state: 'done',
+    await worker.emit("agent.status.changed", {
+      workspaceId: "ws-alpha",
+      paneKey: "pane-1",
+      terminalId: "term-1",
+      title: "Claude Code",
+      state: "done",
       receivedAt: 1_700_000_005_000,
     });
 
     const idleEnv = await server.waitForEnvelope(
-      (env) => env.type === 'agent.activity' && env.working === false,
+      (env) => env.type === "agent.activity" && env.working === false
     );
     assert.deepEqual(idleEnv, {
-      type: 'agent.activity',
-      sourceId: 'term-1',
+      type: "agent.activity",
+      sourceId: "term-1",
       working: false,
-      workspaceId: 'ws-alpha',
+      workspaceId: "ws-alpha",
     });
 
     const doneAlertEnv = await server.waitForEnvelope(
-      (env) => env.type === 'alert.created' && env.alert.kind === 'task_done',
+      (env) => env.type === "alert.created" && env.alert.kind === "task_done"
     );
-    assert.equal(doneAlertEnv.type, 'alert.created');
-    assert.equal(doneAlertEnv.alert.kind, 'task_done');
-    assert.equal(doneAlertEnv.alert.source.id, 'term-1');
-    assert.equal(doneAlertEnv.alert.source.name, 'Claude Code');
-    assert.equal(doneAlertEnv.alert.source.kind, 'orca_agent');
-    assert.equal(doneAlertEnv.alert.source.workspaceId, 'ws-alpha');
-    assert.equal(doneAlertEnv.alert.source.terminalId, 'term-1');
-    assert.match(doneAlertEnv.alert.message, /All 42 unit tests passed cleanly\./);
+    assert.equal(doneAlertEnv.type, "alert.created");
+    assert.equal(doneAlertEnv.alert.kind, "task_done");
+    assert.equal(doneAlertEnv.alert.source.id, "term-1");
+    assert.equal(doneAlertEnv.alert.source.name, "Claude Code");
+    assert.equal(doneAlertEnv.alert.source.kind, "orca_agent");
+    assert.equal(doneAlertEnv.alert.source.workspaceId, "ws-alpha");
+    assert.equal(doneAlertEnv.alert.source.terminalId, "term-1");
+    assert.match(
+      doneAlertEnv.alert.message,
+      /All 42 unit tests passed cleanly\./
+    );
     assert.deepEqual(worker.refusals, []);
   } finally {
     await worker?.deactivate();
@@ -245,7 +248,7 @@ test('emits agent.activity on working and task_done alert on done transition', a
   }
 });
 
-test('emits input_needed alert with numbered quick choices (capped at 4) on waiting and Yes/No choices on blocked', async () => {
+test("emits input_needed alert with numbered quick choices (capped at 4) on waiting and Yes/No choices on blocked", async () => {
   const server = await startTestBridgeServer();
   let worker: Awaited<ReturnType<typeof mountWorker>> | undefined;
   try {
@@ -253,26 +256,26 @@ test('emits input_needed alert with numbered quick choices (capped at 4) on wait
     const host = mockHost({
       settings: {
         bridgeUrl: server.url,
-        bearerToken: 'tok-choices',
+        bearerToken: "tok-choices",
       },
       results: {
-        'terminal.read': () => {
+        "terminal.read": () => {
           readCount += 1;
           if (readCount === 1) {
             return {
               lines: [
-                '\u001b[1mHow should we proceed with the migration?\u001b[0m',
-                '1. Run in-place',
-                '2. Create a backup first',
-                '3. Dry run only',
-                '4. Cancel',
-                '5. Extra option beyond max 4',
+                "\u001b[1mHow should we proceed with the migration?\u001b[0m",
+                "1. Run in-place",
+                "2. Create a backup first",
+                "3. Dry run only",
+                "4. Cancel",
+                "5. Extra option beyond max 4",
               ],
               truncated: false,
             };
           }
           return {
-            lines: ['Apply destructive database migration now? [Y/n]'],
+            lines: ["Apply destructive database migration now? [Y/n]"],
             truncated: false,
           };
         },
@@ -281,54 +284,60 @@ test('emits input_needed alert with numbered quick choices (capped at 4) on wait
 
     worker = await mountWorker(
       createWorker({ heartbeatIntervalMs: 60_000, reconnectBaseMs: 50 }),
-      { host },
+      { host }
     );
     await server.waitForConnection(0);
 
-    await worker.emit('agent.status.changed', {
-      workspaceId: 'ws-mig',
-      paneKey: 'pane-2',
-      terminalId: 'term-2',
-      title: 'Codex',
-      state: 'waiting',
+    await worker.emit("agent.status.changed", {
+      workspaceId: "ws-mig",
+      paneKey: "pane-2",
+      terminalId: "term-2",
+      title: "Codex",
+      state: "waiting",
       receivedAt: 1_700_000_010_000,
     });
 
     const numberedAlert = await server.waitForEnvelope(
       (env) =>
-        env.type === 'alert.created' &&
-        env.alert.kind === 'input_needed' &&
-        env.alert.source.id === 'term-2',
+        env.type === "alert.created" &&
+        env.alert.kind === "input_needed" &&
+        env.alert.source.id === "term-2"
     );
-    assert.equal(numberedAlert.type, 'alert.created');
-    assert.equal(numberedAlert.alert.message, 'How should we proceed with the migration?');
+    assert.equal(numberedAlert.type, "alert.created");
+    assert.equal(
+      numberedAlert.alert.message,
+      "How should we proceed with the migration?"
+    );
     assert.deepEqual(numberedAlert.alert.choices, [
-      { id: '1', label: 'Run in-place', value: '1' },
-      { id: '2', label: 'Create a backup first', value: '2' },
-      { id: '3', label: 'Dry run only', value: '3' },
-      { id: '4', label: 'Cancel', value: '4' },
+      { id: "1", label: "Run in-place", value: "1" },
+      { id: "2", label: "Create a backup first", value: "2" },
+      { id: "3", label: "Dry run only", value: "3" },
+      { id: "4", label: "Cancel", value: "4" },
     ]);
 
-    await worker.emit('agent.status.changed', {
-      workspaceId: 'ws-mig',
-      paneKey: 'pane-3',
-      terminalId: 'term-3',
-      title: 'Claude',
-      state: 'blocked',
+    await worker.emit("agent.status.changed", {
+      workspaceId: "ws-mig",
+      paneKey: "pane-3",
+      terminalId: "term-3",
+      title: "Claude",
+      state: "blocked",
       receivedAt: 1_700_000_020_000,
     });
 
     const yesNoAlert = await server.waitForEnvelope(
       (env) =>
-        env.type === 'alert.created' &&
-        env.alert.kind === 'input_needed' &&
-        env.alert.source.id === 'term-3',
+        env.type === "alert.created" &&
+        env.alert.kind === "input_needed" &&
+        env.alert.source.id === "term-3"
     );
-    assert.equal(yesNoAlert.type, 'alert.created');
-    assert.equal(yesNoAlert.alert.message, 'Apply destructive database migration now? [Y/n]');
+    assert.equal(yesNoAlert.type, "alert.created");
+    assert.equal(
+      yesNoAlert.alert.message,
+      "Apply destructive database migration now? [Y/n]"
+    );
     assert.deepEqual(yesNoAlert.alert.choices, [
-      { id: 'yes', label: 'Yes', value: 'y' },
-      { id: 'no', label: 'No', value: 'n' },
+      { id: "yes", label: "Yes", value: "y" },
+      { id: "no", label: "No", value: "n" },
     ]);
     assert.deepEqual(worker.refusals, []);
   } finally {
@@ -337,7 +346,7 @@ test('emits input_needed alert with numbered quick choices (capped at 4) on wait
   }
 });
 
-test('routes incoming reply.send to terminal.sendText and returns reply.ack on success and failure', async () => {
+test("routes incoming reply.send to terminal.sendText and returns reply.ack on success and failure", async () => {
   const server = await startTestBridgeServer();
   let worker: Awaited<ReturnType<typeof mountWorker>> | undefined;
   try {
@@ -345,78 +354,82 @@ test('routes incoming reply.send to terminal.sendText and returns reply.ack on s
     const host = mockHost({
       settings: {
         bridgeUrl: server.url,
-        bearerToken: 'tok-reply',
+        bearerToken: "tok-reply",
       },
       results: {
-        'terminal.read': () => ({
-          lines: ['Approve PR?', '1. Yes', '2. No'],
+        "terminal.read": () => ({
+          lines: ["Approve PR?", "1. Yes", "2. No"],
           truncated: false,
         }),
-        'terminal.sendText': () => ({ accepted: acceptSend }),
+        "terminal.sendText": () => ({ accepted: acceptSend }),
       },
     });
 
     worker = await mountWorker(
       createWorker({ heartbeatIntervalMs: 60_000, reconnectBaseMs: 50 }),
-      { host },
+      { host }
     );
     await server.waitForConnection(0);
 
-    await worker.emit('agent.status.changed', {
-      workspaceId: 'ws-pr',
-      paneKey: 'pane-pr',
-      terminalId: 'term-pr',
-      title: 'Claude PR',
-      state: 'waiting',
+    await worker.emit("agent.status.changed", {
+      workspaceId: "ws-pr",
+      paneKey: "pane-pr",
+      terminalId: "term-pr",
+      title: "Claude PR",
+      state: "waiting",
       receivedAt: 1_700_000_030_000,
     });
 
-    const alertEnv = await server.waitForEnvelope((env) => env.type === 'alert.created');
-    assert.equal(alertEnv.type, 'alert.created');
+    const alertEnv = await server.waitForEnvelope(
+      (env) => env.type === "alert.created"
+    );
+    assert.equal(alertEnv.type, "alert.created");
     const alertId = alertEnv.alert.id;
 
     // 1. Successful reply to terminal agent
     server.sendToLatest({
-      type: 'reply.send',
-      reply: { alertId, text: '1', choiceId: '1' },
+      type: "reply.send",
+      reply: { alertId, text: "1", choiceId: "1" },
     });
 
     const ackOk = await server.waitForEnvelope(
-      (env) => env.type === 'reply.ack' && env.alertId === alertId && env.ok === true,
+      (env) =>
+        env.type === "reply.ack" && env.alertId === alertId && env.ok === true
     );
     assert.deepEqual(ackOk, {
-      type: 'reply.ack',
+      type: "reply.ack",
       alertId,
       ok: true,
     });
-    assert.deepEqual(host.callsOf('terminal.sendText'), [
-      { terminalId: 'term-pr', text: '1', enter: true },
+    assert.deepEqual(host.callsOf("terminal.sendText"), [
+      { terminalId: "term-pr", text: "1", enter: true },
     ]);
 
     // 2. Rejected terminal send
     acceptSend = false;
     server.sendToLatest({
-      type: 'reply.send',
-      reply: { alertId, text: 'retry' },
+      type: "reply.send",
+      reply: { alertId, text: "retry" },
     });
     const ackFailed = await server.waitForEnvelope(
-      (env) => env.type === 'reply.ack' && env.alertId === alertId && env.ok === false,
+      (env) =>
+        env.type === "reply.ack" && env.alertId === alertId && env.ok === false
     );
-    assert.equal(ackFailed.type, 'reply.ack');
+    assert.equal(ackFailed.type, "reply.ack");
     assert.equal(ackFailed.ok, false);
     assert.ok(ackFailed.error && ackFailed.error.length > 0);
 
     // 3. Unknown alertId
     server.sendToLatest({
-      type: 'reply.send',
-      reply: { alertId: 'missing-alert', text: 'hello' },
+      type: "reply.send",
+      reply: { alertId: "missing-alert", text: "hello" },
     });
     const ackUnknown = await server.waitForEnvelope(
-      (env) => env.type === 'reply.ack' && env.alertId === 'missing-alert',
+      (env) => env.type === "reply.ack" && env.alertId === "missing-alert"
     );
-    assert.equal(ackUnknown.type, 'reply.ack');
+    assert.equal(ackUnknown.type, "reply.ack");
     assert.equal(ackUnknown.ok, false);
-    assert.match(ackUnknown.error ?? '', /unknown alert/i);
+    assert.match(ackUnknown.error ?? "", /unknown alert/i);
 
     assert.deepEqual(worker.refusals, []);
   } finally {
@@ -425,7 +438,7 @@ test('routes incoming reply.send to terminal.sendText and returns reply.ack on s
   }
 });
 
-test('reads transcript and routes reply.send via chat agent adapter when sessionId has no terminalId', async () => {
+test("reads transcript and routes reply.send via chat agent adapter when sessionId has no terminalId", async () => {
   const server = await startTestBridgeServer();
   let worker: Awaited<ReturnType<typeof mountWorker>> | undefined;
   try {
@@ -436,7 +449,7 @@ test('reads transcript and routes reply.send via chat agent adapter when session
     const host = mockHost({
       settings: {
         bridgeUrl: server.url,
-        bearerToken: 'tok-chat',
+        bearerToken: "tok-chat",
       },
     });
 
@@ -448,71 +461,89 @@ test('reads transcript and routes reply.send via chat agent adapter when session
           async readTranscript(sessionId, limit) {
             readCalls.push({ sessionId, limit });
             return [
-              'Should I deploy to staging first?',
-              '1. Deploy to staging',
-              '2. Ship straight to prod',
+              "Should I deploy to staging first?",
+              "1. Deploy to staging",
+              "2. Ship straight to prod",
             ];
           },
           async sendReply(sessionId, text) {
             sendCalls.push({ sessionId, text });
             if (shouldFailSend) {
-              throw new Error('session expired');
+              throw new Error("session expired");
             }
           },
         },
       }),
-      { host },
+      { host }
     );
     await server.waitForConnection(0);
 
-    await worker.emit('agent.status.changed', {
-      workspaceId: 'ws-chat',
-      paneKey: 'pane-chat',
-      sessionId: 'sess-chat-42',
-      title: 'Release Bot',
-      state: 'waiting',
+    await worker.emit("agent.status.changed", {
+      workspaceId: "ws-chat",
+      paneKey: "pane-chat",
+      sessionId: "sess-chat-42",
+      title: "Release Bot",
+      state: "waiting",
       receivedAt: 1_700_000_040_000,
     });
 
     const alertEnv = await server.waitForEnvelope(
-      (env) => env.type === 'alert.created' && env.alert.source.sessionId === 'sess-chat-42',
+      (env) =>
+        env.type === "alert.created" &&
+        env.alert.source.sessionId === "sess-chat-42"
     );
-    assert.equal(alertEnv.type, 'alert.created');
-    assert.equal(alertEnv.alert.kind, 'input_needed');
-    assert.equal(alertEnv.alert.source.id, 'sess-chat-42');
-    assert.equal(alertEnv.alert.source.name, 'Release Bot');
-    assert.equal(alertEnv.alert.message, 'Should I deploy to staging first?');
+    assert.equal(alertEnv.type, "alert.created");
+    assert.equal(alertEnv.alert.kind, "input_needed");
+    assert.equal(alertEnv.alert.source.id, "sess-chat-42");
+    assert.equal(alertEnv.alert.source.name, "Release Bot");
+    assert.equal(alertEnv.alert.message, "Should I deploy to staging first?");
     assert.deepEqual(alertEnv.alert.choices, [
-      { id: '1', label: 'Deploy to staging', value: '1' },
-      { id: '2', label: 'Ship straight to prod', value: '2' },
+      { id: "1", label: "Deploy to staging", value: "1" },
+      { id: "2", label: "Ship straight to prod", value: "2" },
     ]);
     assert.equal(readCalls.length, 1);
-    assert.equal(readCalls[0]?.sessionId, 'sess-chat-42');
+    assert.equal(readCalls[0]?.sessionId, "sess-chat-42");
 
     // Successful chat reply
     server.sendToLatest({
-      type: 'reply.send',
-      reply: { alertId: alertEnv.alert.id, text: 'Deploy to staging', choiceId: '1' },
+      type: "reply.send",
+      reply: {
+        alertId: alertEnv.alert.id,
+        text: "Deploy to staging",
+        choiceId: "1",
+      },
     });
     const ackOk = await server.waitForEnvelope(
-      (env) => env.type === 'reply.ack' && env.alertId === alertEnv.alert.id && env.ok === true,
+      (env) =>
+        env.type === "reply.ack" &&
+        env.alertId === alertEnv.alert.id &&
+        env.ok === true
     );
-    assert.deepEqual(ackOk, { type: 'reply.ack', alertId: alertEnv.alert.id, ok: true });
-    assert.deepEqual(sendCalls, [{ sessionId: 'sess-chat-42', text: 'Deploy to staging' }]);
-    assert.deepEqual(host.callsOf('terminal.sendText'), []);
+    assert.deepEqual(ackOk, {
+      type: "reply.ack",
+      alertId: alertEnv.alert.id,
+      ok: true,
+    });
+    assert.deepEqual(sendCalls, [
+      { sessionId: "sess-chat-42", text: "Deploy to staging" },
+    ]);
+    assert.deepEqual(host.callsOf("terminal.sendText"), []);
 
     // Failing chat reply
     shouldFailSend = true;
     server.sendToLatest({
-      type: 'reply.send',
-      reply: { alertId: alertEnv.alert.id, text: 'second try' },
+      type: "reply.send",
+      reply: { alertId: alertEnv.alert.id, text: "second try" },
     });
     const ackErr = await server.waitForEnvelope(
-      (env) => env.type === 'reply.ack' && env.alertId === alertEnv.alert.id && env.ok === false,
+      (env) =>
+        env.type === "reply.ack" &&
+        env.alertId === alertEnv.alert.id &&
+        env.ok === false
     );
-    assert.equal(ackErr.type, 'reply.ack');
+    assert.equal(ackErr.type, "reply.ack");
     assert.equal(ackErr.ok, false);
-    assert.match(ackErr.error ?? '', /session expired/);
+    assert.match(ackErr.error ?? "", /session expired/);
     assert.deepEqual(worker.refusals, []);
   } finally {
     await worker?.deactivate();
@@ -520,55 +551,66 @@ test('reads transcript and routes reply.send via chat agent adapter when session
   }
 });
 
-test('reconnects automatically after disconnect and flushes queued alerts using secret bearer token', async () => {
+test("reconnects automatically after disconnect and flushes queued alerts using secret bearer token", async () => {
   const server = await startTestBridgeServer();
   let worker: Awaited<ReturnType<typeof mountWorker>> | undefined;
   try {
     const host = mockHost({
       settings: {
         bridgeUrl: server.url,
-        bearerToken: 'fallback-settings-token',
+        bearerToken: "fallback-settings-token",
       },
       secrets: {
-        bearerToken: 'secret-store-token',
+        bearerToken: "secret-store-token",
       },
       results: {
-        'terminal.read': () => ({
-          lines: ['Ready for review'],
+        "terminal.read": () => ({
+          lines: ["Ready for review"],
           truncated: false,
         }),
       },
     });
 
     worker = await mountWorker(
-      createWorker({ heartbeatIntervalMs: 60_000, reconnectBaseMs: 30, reconnectMaxMs: 100 }),
-      { host },
+      createWorker({
+        heartbeatIntervalMs: 60_000,
+        reconnectBaseMs: 30,
+        reconnectMaxMs: 100,
+      }),
+      { host }
     );
 
     const firstConn = await server.waitForConnection(0);
-    assert.equal(firstConn.req.headers.authorization, 'Bearer secret-store-token');
+    assert.equal(
+      firstConn.req.headers.authorization,
+      "Bearer secret-store-token"
+    );
 
     // Simulate Windows bridge disconnect
     server.closeAllClients();
 
     // Emit an alert while disconnected; it should flush after reconnect
-    await worker.emit('agent.status.changed', {
-      workspaceId: 'ws-recon',
-      paneKey: 'pane-recon',
-      terminalId: 'term-recon',
-      title: 'Reconnect Agent',
-      state: 'done',
+    await worker.emit("agent.status.changed", {
+      workspaceId: "ws-recon",
+      paneKey: "pane-recon",
+      terminalId: "term-recon",
+      title: "Reconnect Agent",
+      state: "done",
       receivedAt: 1_700_000_050_000,
     });
 
     const secondConn = await server.waitForConnection(1);
-    assert.equal(secondConn.req.headers.authorization, 'Bearer secret-store-token');
+    assert.equal(
+      secondConn.req.headers.authorization,
+      "Bearer secret-store-token"
+    );
 
     const flushedAlert = await server.waitForEnvelope(
-      (env) => env.type === 'alert.created' && env.alert.source.id === 'term-recon',
+      (env) =>
+        env.type === "alert.created" && env.alert.source.id === "term-recon"
     );
-    assert.equal(flushedAlert.type, 'alert.created');
-    assert.equal(flushedAlert.alert.kind, 'task_done');
+    assert.equal(flushedAlert.type, "alert.created");
+    assert.equal(flushedAlert.alert.kind, "task_done");
     assert.deepEqual(worker.refusals, []);
   } finally {
     await worker?.deactivate();
@@ -576,7 +618,7 @@ test('reconnects automatically after disconnect and flushes queued alerts using 
   }
 });
 
-test('handles jump.request by focusing terminal, opening workspace, or invoking chatAdapter.onJump', async () => {
+test("handles jump.request by focusing terminal, opening workspace, or invoking chatAdapter.onJump", async () => {
   const server = await startTestBridgeServer();
   let worker: Awaited<ReturnType<typeof mountWorker>> | undefined;
   try {
@@ -584,11 +626,11 @@ test('handles jump.request by focusing terminal, opening workspace, or invoking 
     const host = mockHost({
       settings: {
         bridgeUrl: server.url,
-        bearerToken: 'tok-jump',
+        bearerToken: "tok-jump",
       },
       results: {
-        'terminal.focus': () => ({ focused: true }),
-        'workspace.open': () => ({ opened: true }),
+        "terminal.focus": () => ({ focused: true }),
+        "workspace.open": () => ({ opened: true }),
       },
     });
 
@@ -602,64 +644,71 @@ test('handles jump.request by focusing terminal, opening workspace, or invoking 
           },
           async sendReply() {},
           async onJump(source) {
-            jumpedChatSources.push({ id: source.id, sessionId: source.sessionId });
+            jumpedChatSources.push({
+              id: source.id,
+              sessionId: source.sessionId,
+            });
           },
         },
       }),
-      { host },
+      { host }
     );
     await server.waitForConnection(0);
 
     server.sendToLatest({
-      type: 'jump.request',
-      alertId: 'a-term',
+      type: "jump.request",
+      alertId: "a-term",
       source: {
-        id: 'term-jump',
-        name: 'Terminal Agent',
-        kind: 'orca_agent',
-        workspaceId: 'ws-jump',
-        terminalId: 'term-jump',
+        id: "term-jump",
+        name: "Terminal Agent",
+        kind: "orca_agent",
+        workspaceId: "ws-jump",
+        terminalId: "term-jump",
       },
     });
 
     server.sendToLatest({
-      type: 'jump.request',
-      alertId: 'a-ws',
+      type: "jump.request",
+      alertId: "a-ws",
       source: {
-        id: 'sess-jump',
-        name: 'Chat Agent',
-        kind: 'orca_agent',
-        workspaceId: 'ws-only',
-        sessionId: 'sess-jump',
+        id: "sess-jump",
+        name: "Chat Agent",
+        kind: "orca_agent",
+        workspaceId: "ws-only",
+        sessionId: "sess-jump",
       },
     });
 
     server.sendToLatest({
-      type: 'jump.request',
-      alertId: 'a-chat-only',
+      type: "jump.request",
+      alertId: "a-chat-only",
       source: {
-        id: 'sess-chat-only',
-        name: 'Standalone Chat Agent',
-        kind: 'orca_agent',
-        sessionId: 'sess-chat-only',
+        id: "sess-chat-only",
+        name: "Standalone Chat Agent",
+        kind: "orca_agent",
+        sessionId: "sess-chat-only",
       },
     });
 
     // Wait briefly for all three incoming frames to be processed
     const deadline = Date.now() + 2_000;
     while (
-      (host.callsOf('terminal.focus').length < 1 ||
-        host.callsOf('workspace.open').length < 1 ||
+      (host.callsOf("terminal.focus").length < 1 ||
+        host.callsOf("workspace.open").length < 1 ||
         jumpedChatSources.length < 1) &&
       Date.now() < deadline
     ) {
       await new Promise((r) => setTimeout(r, 20));
     }
 
-    assert.deepEqual(host.callsOf('terminal.focus'), [{ terminalId: 'term-jump' }]);
-    assert.deepEqual(host.callsOf('workspace.open'), [{ workspaceId: 'ws-only' }]);
+    assert.deepEqual(host.callsOf("terminal.focus"), [
+      { terminalId: "term-jump" },
+    ]);
+    assert.deepEqual(host.callsOf("workspace.open"), [
+      { workspaceId: "ws-only" },
+    ]);
     assert.deepEqual(jumpedChatSources, [
-      { id: 'sess-chat-only', sessionId: 'sess-chat-only' },
+      { id: "sess-chat-only", sessionId: "sess-chat-only" },
     ]);
     assert.deepEqual(worker.refusals, []);
   } finally {

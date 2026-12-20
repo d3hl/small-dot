@@ -61,10 +61,7 @@ fn contextual_registration_registers_quick_choices_only_while_expanded_card_has_
     );
 
     // Idle/collapsed: only Dismiss and FocusReply are registered; quick choices 1..4 are NOT registered
-    assert_eq!(
-        manager.resolve("Ctrl+Alt+X"),
-        Some(HotkeyAction::Dismiss)
-    );
+    assert_eq!(manager.resolve("Ctrl+Alt+X"), Some(HotkeyAction::Dismiss));
     assert_eq!(
         manager.resolve("Ctrl+Alt+R"),
         Some(HotkeyAction::FocusReply)
@@ -99,10 +96,7 @@ fn contextual_registration_registers_quick_choices_only_while_expanded_card_has_
     assert_eq!(manager.resolve("Ctrl+Alt+1"), None);
     assert_eq!(manager.resolve("Ctrl+Alt+2"), None);
     assert_eq!(manager.resolve("Ctrl+Alt+3"), None);
-    assert_eq!(
-        manager.resolve("Ctrl+Alt+X"),
-        Some(HotkeyAction::Dismiss)
-    );
+    assert_eq!(manager.resolve("Ctrl+Alt+X"), Some(HotkeyAction::Dismiss));
     assert_eq!(
         manager.resolve("Ctrl+Alt+R"),
         Some(HotkeyAction::FocusReply)
@@ -195,24 +189,30 @@ fn update_bindings_rejects_invalid_and_duplicate_accelerators_without_disrupting
         HotkeyManager::new(FakeRegistrar::default(), None).expect("init hotkey manager");
 
     // Missing modifier
-    let mut no_modifier = HotkeyBindings::default();
-    no_modifier.dismiss = "X".to_string();
+    let no_modifier = HotkeyBindings {
+        dismiss: "X".to_string(),
+        ..HotkeyBindings::default()
+    };
     let err = manager
         .update_bindings(no_modifier)
         .expect_err("must reject key without modifier");
     assert!(matches!(err, HotkeyError::InvalidAccelerator { .. }));
 
     // Unknown key token
-    let mut bad_key = HotkeyBindings::default();
-    bad_key.focus_reply = "Ctrl+Alt+Banana".to_string();
+    let bad_key = HotkeyBindings {
+        focus_reply: "Ctrl+Alt+Banana".to_string(),
+        ..HotkeyBindings::default()
+    };
     let err = manager
         .update_bindings(bad_key)
         .expect_err("must reject unknown key");
     assert!(matches!(err, HotkeyError::InvalidAccelerator { .. }));
 
     // Duplicate binding (even with different modifier order/casing)
-    let mut duplicate = HotkeyBindings::default();
-    duplicate.focus_reply = "alt+ctrl+x".to_string();
+    let duplicate = HotkeyBindings {
+        focus_reply: "alt+ctrl+x".to_string(),
+        ..HotkeyBindings::default()
+    };
     let err = manager
         .update_bindings(duplicate)
         .expect_err("must reject duplicate binding");
@@ -246,9 +246,11 @@ fn os_registration_failure_rolls_back_previous_bindings_and_surfaces_error() {
         HotkeyManager::new(registrar, Some(store.clone())).expect("init manager with defaults");
     manager.sync_card_context(true, 1).expect("1 active choice");
 
-    let mut conflicting = HotkeyBindings::default();
-    conflicting.dismiss = "Ctrl+Shift+X".to_string();
-    conflicting.focus_reply = "Ctrl+Shift+R".to_string(); // will fail OS registration
+    let conflicting = HotkeyBindings {
+        dismiss: "Ctrl+Shift+X".to_string(),
+        focus_reply: "Ctrl+Shift+R".to_string(), // will fail OS registration
+        ..HotkeyBindings::default()
+    };
 
     let err = manager
         .update_bindings(conflicting)
