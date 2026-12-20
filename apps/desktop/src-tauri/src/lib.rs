@@ -1,5 +1,7 @@
 use serde::Serialize;
-use small_dot_bridge::{start_bridge, Alert, BridgeConfig, BridgeEvent, BridgeHandle};
+use small_dot_bridge::{
+    start_bridge, Alert, BridgeConfig, BridgeEvent, BridgeHandle, Reply, WorkingStatus,
+};
 use std::sync::Arc;
 use tauri::{Emitter, Manager, PhysicalPosition, State};
 
@@ -19,11 +21,29 @@ async fn get_active_alerts(state: State<'_, AppBridgeState>) -> Result<Vec<Alert
 }
 
 #[tauri::command]
+async fn get_working_status(state: State<'_, AppBridgeState>) -> Result<WorkingStatus, String> {
+    Ok(state.handle.working_status().await)
+}
+
+#[tauri::command]
 async fn dismiss_alert(
     state: State<'_, AppBridgeState>,
     alert_id: String,
 ) -> Result<bool, String> {
     Ok(state.handle.dismiss_alert(&alert_id).await)
+}
+
+#[tauri::command]
+async fn submit_reply(state: State<'_, AppBridgeState>, reply: Reply) -> Result<(), String> {
+    state.handle.submit_reply(reply).await
+}
+
+#[tauri::command]
+async fn jump_to_alert(
+    state: State<'_, AppBridgeState>,
+    alert_id: String,
+) -> Result<(), String> {
+    state.handle.jump_to_alert(&alert_id).await
 }
 
 fn position_top_center(app: &tauri::AppHandle) {
@@ -71,13 +91,22 @@ pub fn run() {
                                 AlertDismissedPayload { alert_id },
                             );
                         }
+                        BridgeEvent::WorkingStatusChanged(status) => {
+                            let _ = app_handle.emit("agent:working", status);
+                        }
                     }
                 }
             });
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_active_alerts, dismiss_alert])
+        .invoke_handler(tauri::generate_handler![
+            get_active_alerts,
+            get_working_status,
+            dismiss_alert,
+            submit_reply,
+            jump_to_alert
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Small Dot desktop application");
 }

@@ -42,6 +42,18 @@ export const replySchema = z.object({
 });
 export type Reply = z.infer<typeof replySchema>;
 
+export const replyResultSchema = z.object({
+  ok: z.boolean(),
+  error: z.string().optional(),
+});
+export type ReplyResult = z.infer<typeof replyResultSchema>;
+
+export const workingStatusSchema = z.object({
+  working: z.boolean(),
+  workingSourceIds: z.array(nonEmptyTrimmedString),
+});
+export type WorkingStatus = z.infer<typeof workingStatusSchema>;
+
 export const webhookAlertPayloadSchema = z.object({
   kind: alertKindSchema,
   source: z.union([nonEmptyTrimmedString, sourceSchema]),
@@ -70,6 +82,11 @@ export const wsEnvelopeSchema = z.discriminatedUnion('type', [
     alertId: nonEmptyTrimmedString,
     ok: z.boolean(),
     error: z.string().optional(),
+  }),
+  z.object({
+    type: z.literal('jump.request'),
+    alertId: nonEmptyTrimmedString,
+    source: sourceSchema,
   }),
   z.object({
     type: z.literal('ping'),
