@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/d3hl/small-dot/compare/v0.1.1...v0.2.0) (2026-12-20)
+
+
+### Features
+
+* **plugin:** add env and config file fallback for headless hosts ([bb9afc3](https://github.com/d3hl/small-dot/commit/bb9afc39f102df140651504435a41aa6ed9c9166))
+
 ## [0.1.1](https://github.com/d3hl/small-dot/compare/v0.1.0...v0.1.1) (2026-12-20)
 
 
