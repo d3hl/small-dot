@@ -1,0 +1,49 @@
+{
+  "manifestVersion": 2,
+  "id": "small-dot-bridge",
+  "name": "Small Dot Bridge",
+  "version": "0.1.0",
+  "description": "Streams Orca agent status alerts to Small Dot and routes replies back.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "events": [
+      { "on": "agent.status.changed" }
+    ],
+    "statusBarItems": [
+      {
+        "id": "connection",
+        "text": "Small Dot",
+        "icon": "plug",
+        "tone": "neutral"
+      }
+    ],
+    "settings": [
+      {
+        "key": "bridgeUrl",
+        "title": "Bridge WebSocket URL",
+        "type": "string",
+        "default": "ws://127.0.0.1:19420/ws"
+      },
+      {
+        "key": "bearerToken",
+        "title": "Bridge Bearer Token",
+        "type": "string",
+        "default": ""
+      }
+    ]
+  },
+  "capabilities": [
+    { "kind": "agent:read" },
+    { "kind": "terminal:read" },
+    { "kind": "terminal:send" },
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
+    { "kind": "settings:own" },
+    { "kind": "secrets:own" }
+  ]
+}
