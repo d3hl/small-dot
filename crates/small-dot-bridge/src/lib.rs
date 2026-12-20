@@ -1,7 +1,14 @@
+pub mod hotkeys;
 pub mod model;
 pub mod placement;
 pub mod server;
 pub mod state;
+
+pub use hotkeys::{
+    normalize_accelerator, HotkeyAction, HotkeyBindings, HotkeyError, HotkeyManager,
+    HotkeyRegistrar, HotkeyStore, DEFAULT_DISMISS_HOTKEY, DEFAULT_FOCUS_REPLY_HOTKEY,
+    DEFAULT_QUICK_CHOICE_HOTKEYS,
+};
 
 pub use model::{
     AgentActivityPayload, Alert, AlertKind, DotStatus, QueueState, QuickChoice, Reply, Source,

@@ -3,14 +3,50 @@ mod win32_overlay;
 use serde::Serialize;
 use small_dot_bridge::{
     restore_placement, start_bridge, Alert, BridgeConfig, BridgeEvent, BridgeHandle, DotPlacement,
-    DotStatus, MonitorBounds, PlacementStore, QueueState, Reply, WorkingStatus,
+    DotStatus, HotkeyAction, HotkeyBindings, HotkeyManager, HotkeyRegistrar, HotkeyStore,
+    MonitorBounds, PlacementStore, QueueState, Reply, WorkingStatus,
 };
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager, Monitor, State, WebviewWindow};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+struct TauriHotkeyRegistrar {
+    app: tauri::AppHandle,
+}
+
+impl HotkeyRegistrar for TauriHotkeyRegistrar {
+    fn register(&mut self, accelerator: &str, action: HotkeyAction) -> Result<(), String> {
+        self.app
+            .global_shortcut()
+            .on_shortcut(accelerator, move |app, _shortcut, event| {
+                if event.state == ShortcutState::Pressed {
+                    handle_hotkey_trigger(app, action);
+                }
+            })
+            .map_err(|err| err.to_string())
+    }
+
+    fn unregister(&mut self, accelerator: &str) -> Result<(), String> {
+        self.app
+            .global_shortcut()
+            .unregister(accelerator)
+            .map_err(|err| err.to_string())
+    }
+}
+
+fn handle_hotkey_trigger(app: &tauri::AppHandle, action: HotkeyAction) {
+    if matches!(action, HotkeyAction::FocusReply) {
+        if let Some(window) = app.get_webview_window("main") {
+            win32_overlay::focus_for_interaction(&window);
+        }
+    }
+    let _ = app.emit("hotkey:triggered", action);
+}
 
 struct AppBridgeState {
     handle: Arc<BridgeHandle>,
     placement_store: PlacementStore,
+    hotkeys: Arc<Mutex<HotkeyManager<TauriHotkeyRegistrar>>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -200,32 +236,98 @@ async fn focus_overlay_window(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+async fn get_hotkey_bindings(state: State<'_, AppBridgeState>) -> Result<HotkeyBindings, String> {
+    let manager = state
+        .hotkeys
+        .lock()
+        .map_err(|_| "hotkey manager lock poisoned".to_string())?;
+    Ok(manager.bindings().clone())
+}
+
+#[tauri::command]
+async fn update_hotkey_bindings(
+    app: tauri::AppHandle,
+    state: State<'_, AppBridgeState>,
+    bindings: HotkeyBindings,
+) -> Result<HotkeyBindings, String> {
+    let updated = {
+        let mut manager = state
+            .hotkeys
+            .lock()
+            .map_err(|_| "hotkey manager lock poisoned".to_string())?;
+        manager
+            .update_bindings(bindings)
+            .map_err(|err| err.to_string())?
+    };
+    let _ = app.emit("hotkeys:updated", &updated);
+    Ok(updated)
+}
+
+#[tauri::command]
+async fn sync_active_card_hotkeys(
+    state: State<'_, AppBridgeState>,
+    expanded: bool,
+    choice_count: usize,
+) -> Result<(), String> {
+    let mut manager = state
+        .hotkeys
+        .lock()
+        .map_err(|_| "hotkey manager lock poisoned".to_string())?;
+    manager
+        .sync_card_context(expanded, choice_count)
+        .map_err(|err| err.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             let handle = tauri::async_runtime::block_on(start_bridge(BridgeConfig::default()))
                 .map_err(|err| Box::new(err) as Box<dyn std::error::Error>)?;
             let shared_handle = Arc::new(handle);
             let mut events = shared_handle.subscribe();
 
-            let placement_path = app
+            let config_dir = app
                 .path()
                 .app_config_dir()
-                .unwrap_or_else(|_| std::env::temp_dir().join("small-dot"))
-                .join("placement.json");
-            let placement_store = PlacementStore::new(placement_path);
+                .unwrap_or_else(|_| std::env::temp_dir().join("small-dot"));
+            let placement_store = PlacementStore::new(config_dir.join("placement.json"));
+            let hotkey_store = HotkeyStore::new(config_dir.join("hotkeys.json"));
+
+            let (hotkey_manager, startup_errors) = HotkeyManager::new_best_effort(
+                TauriHotkeyRegistrar {
+                    app: app.handle().clone(),
+                },
+                Some(hotkey_store),
+            );
+            for err in startup_errors {
+                eprintln!("[small-dot] hotkey startup registration warning: {err}");
+            }
+            let shared_hotkeys = Arc::new(Mutex::new(hotkey_manager));
 
             initialize_overlay_window(app.handle(), &placement_store);
 
             app.manage(AppBridgeState {
                 handle: Arc::clone(&shared_handle),
                 placement_store,
+                hotkeys: Arc::clone(&shared_hotkeys),
             });
 
             let app_handle = app.handle().clone();
+            let event_handle = Arc::clone(&shared_handle);
+            let event_hotkeys = Arc::clone(&shared_hotkeys);
             tauri::async_runtime::spawn(async move {
                 while let Ok(event) = events.recv().await {
+                    let should_sync_hotkeys = matches!(
+                        event,
+                        BridgeEvent::AlertCreated(_)
+                            | BridgeEvent::AlertDismissed { .. }
+                            | BridgeEvent::CardExpanded
+                            | BridgeEvent::CardCollapsed
+                    );
+
                     match event {
                         BridgeEvent::AlertCreated(alert) => {
                             if let Some(window) = app_handle.get_webview_window("main") {
@@ -263,6 +365,15 @@ pub fn run() {
                             let _ = app_handle.emit("agent:working", status);
                         }
                     }
+
+                    if should_sync_hotkeys {
+                        let queue_state = event_handle.queue_state().await;
+                        if let Ok(mut manager) = event_hotkeys.lock() {
+                            if let Err(err) = manager.sync_from_queue_state(&queue_state, 0) {
+                                eprintln!("[small-dot] hotkey context sync warning: {err}");
+                            }
+                        }
+                    }
                 }
             });
 
@@ -280,7 +391,10 @@ pub fn run() {
             get_placement_context,
             set_window_position,
             save_dot_placement,
-            focus_overlay_window
+            focus_overlay_window,
+            get_hotkey_bindings,
+            update_hotkey_bindings,
+            sync_active_card_hotkeys
         ])
         .run(tauri::generate_context!())
         .expect("error while running Small Dot desktop application");

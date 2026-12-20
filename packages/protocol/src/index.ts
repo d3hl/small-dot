@@ -118,6 +118,38 @@ export const queueStateSchema = z.object({
 });
 export type QueueState = z.infer<typeof queueStateSchema>;
 
+export const hotkeyBindingsSchema = z.object({
+  quickChoices: z.tuple([
+    nonEmptyTrimmedString,
+    nonEmptyTrimmedString,
+    nonEmptyTrimmedString,
+    nonEmptyTrimmedString,
+  ]),
+  dismiss: nonEmptyTrimmedString,
+  focusReply: nonEmptyTrimmedString,
+});
+export type HotkeyBindings = z.infer<typeof hotkeyBindingsSchema>;
+
+export const DEFAULT_HOTKEY_BINDINGS: HotkeyBindings = {
+  quickChoices: ['Ctrl+Alt+1', 'Ctrl+Alt+2', 'Ctrl+Alt+3', 'Ctrl+Alt+4'],
+  dismiss: 'Ctrl+Alt+X',
+  focusReply: 'Ctrl+Alt+R',
+};
+
+export const hotkeyActionSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('quick_choice'),
+    index: z.number().int().min(0).max(3),
+  }),
+  z.object({
+    type: z.literal('dismiss'),
+  }),
+  z.object({
+    type: z.literal('focus_reply'),
+  }),
+]);
+export type HotkeyAction = z.infer<typeof hotkeyActionSchema>;
+
 export function isStickyAlertKind(kind: AlertKind): boolean {
   return kind === 'input_needed';
 }

@@ -1,16 +1,20 @@
 import {
   ALERT_KIND_LABELS,
+  DEFAULT_HOTKEY_BINDINGS,
   type Alert,
   type AlertKind,
+  type HotkeyBindings,
   type QuickChoice,
   type Reply,
 } from '@small-dot/protocol';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 
 interface CardProps {
   alert: Alert;
   currentIndex: number;
   totalCount: number;
+  hotkeyBindings?: HotkeyBindings;
+  focusReplyRequest?: number;
   isSubmitting?: boolean;
   errorMessage?: string | null;
   onPrev: () => void;
@@ -38,6 +42,8 @@ export function Card({
   alert,
   currentIndex,
   totalCount,
+  hotkeyBindings = DEFAULT_HOTKEY_BINDINGS,
+  focusReplyRequest = 0,
   isSubmitting = false,
   errorMessage = null,
   onPrev,
@@ -49,10 +55,17 @@ export function Card({
   onInteract,
 }: CardProps) {
   const [replyText, setReplyText] = useState('');
+  const replyInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setReplyText('');
   }, [alert.id]);
+
+  useEffect(() => {
+    if (focusReplyRequest > 0) {
+      replyInputRef.current?.focus();
+    }
+  }, [focusReplyRequest, alert.id]);
 
   const choices = alert.choices?.slice(0, 4) ?? [];
 
@@ -138,6 +151,7 @@ export function Card({
           <button
             type="button"
             aria-label="Dismiss Alert"
+            title={`Dismiss Alert (${hotkeyBindings.dismiss})`}
             onClick={() => onDismiss(alert.id)}
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-600"
           >
@@ -159,7 +173,7 @@ export function Card({
               className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900/90 px-2.5 py-1.5 text-xs font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-800 focus:outline-none focus:ring-1 focus:ring-amber-400/60 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300 ring-1 ring-zinc-700">
-                {index + 1}
+                {hotkeyBindings.quickChoices[index] ?? String(index + 1)}
               </kbd>
               <span>{choice.label}</span>
             </button>
@@ -170,6 +184,7 @@ export function Card({
       {alert.kind === 'input_needed' && (
         <form onSubmit={handleFormSubmit} className="mt-3 flex items-center gap-1.5">
           <input
+            ref={replyInputRef}
             type="text"
             value={replyText}
             disabled={isSubmitting}
@@ -179,7 +194,7 @@ export function Card({
                 onClearError?.();
               }
             }}
-            placeholder="Type a Reply and press Enter…"
+            placeholder={`Type a Reply (${hotkeyBindings.focusReply}) and press Enter…`}
             aria-label="Reply text"
             className="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-900/90 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-600 focus:outline-none disabled:opacity-50"
           />

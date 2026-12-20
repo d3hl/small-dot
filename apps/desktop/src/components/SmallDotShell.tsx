@@ -1,9 +1,12 @@
 import {
   DEFAULT_AUTO_COLLAPSE_MS,
+  DEFAULT_HOTKEY_BINDINGS,
   isStickyAlertKind,
   sortAlertsByPriority,
   type Alert,
   type DotStatus,
+  type HotkeyAction,
+  type HotkeyBindings,
   type Reply,
 } from '@small-dot/protocol';
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
@@ -44,10 +47,13 @@ export function SmallDotShell({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [hotkeyBindings, setHotkeyBindings] = useState<HotkeyBindings>(DEFAULT_HOTKEY_BINDINGS);
+  const [focusReplyRequest, setFocusReplyRequest] = useState(0);
 
   const placementContextRef = useRef<PlacementContext | null>(null);
   const dragSessionRef = useRef<DragSession | null>(null);
   const suppressNextClickRef = useRef(false);
+  const hotkeyActionHandlerRef = useRef<(action: HotkeyAction) => void>(() => {});
 
   useEffect(() => {
     let mounted = true;
@@ -104,6 +110,14 @@ export function SmallDotShell({
       void bridge.getWorkingStatus().then((status) => {
         if (mounted && !receivedLiveStatus && status.working) {
           setWorkingCount(Math.max(1, status.workingSourceIds.length));
+        }
+      });
+    }
+
+    if (bridge.getHotkeyBindings) {
+      void bridge.getHotkeyBindings().then((bindings) => {
+        if (mounted) {
+          setHotkeyBindings(bindings);
         }
       });
     }
@@ -172,6 +186,14 @@ export function SmallDotShell({
       setWorkingCount(status.working ? Math.max(1, status.workingSourceIds.length) : 0);
     });
 
+    const unsubHotkeyBindings = bridge.onHotkeyBindingsUpdated?.((bindings) => {
+      setHotkeyBindings(bindings);
+    });
+
+    const unsubHotkeyTriggered = bridge.onHotkeyTriggered?.((action) => {
+      hotkeyActionHandlerRef.current(action);
+    });
+
     return () => {
       mounted = false;
       unsubCreated();
@@ -180,6 +202,8 @@ export function SmallDotShell({
       unsubCollapsed?.();
       unsubStatus?.();
       unsubWorking?.();
+      unsubHotkeyBindings?.();
+      unsubHotkeyTriggered?.();
     };
   }, [bridge]);
 
@@ -202,6 +226,11 @@ export function SmallDotShell({
 
   const clampedIndex = alerts.length === 0 ? 0 : Math.min(currentIndex, alerts.length - 1);
   const activeAlert = expanded ? (alerts[clampedIndex] ?? null) : null;
+  const activeChoiceCount = activeAlert?.choices?.slice(0, 4).length ?? 0;
+
+  useEffect(() => {
+    void bridge.syncActiveCardHotkeys?.(Boolean(activeAlert), activeChoiceCount);
+  }, [bridge, activeAlert, activeChoiceCount]);
 
   const dotStatus: DotStatus =
     alerts.length > 0 ? 'unread_alert' : workingCount > 0 ? 'working' : 'idle';
@@ -264,6 +293,46 @@ export function SmallDotShell({
     setCurrentIndex(0);
     setExpanded(true);
     void bridge.expandCard?.();
+  };
+
+  hotkeyActionHandlerRef.current = (action: HotkeyAction) => {
+    switch (action.type) {
+      case 'quick_choice': {
+        if (!activeAlert || isSubmitting) {
+          return;
+        }
+        const choice = activeAlert.choices?.slice(0, 4)[action.index];
+        if (!choice) {
+          return;
+        }
+        void handleReply({
+          alertId: activeAlert.id,
+          text: choice.value,
+          choiceId: choice.id,
+        });
+        return;
+      }
+      case 'dismiss': {
+        if (!activeAlert) {
+          return;
+        }
+        handleDismiss(activeAlert.id);
+        return;
+      }
+      case 'focus_reply': {
+        if (alerts.length === 0) {
+          return;
+        }
+        if (!expanded) {
+          setCurrentIndex(0);
+          setExpanded(true);
+          void bridge.expandCard?.();
+        }
+        void bridge.focusOverlayWindow();
+        setFocusReplyRequest((count) => count + 1);
+        return;
+      }
+    }
   };
 
   const handleDotPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
@@ -376,6 +445,8 @@ export function SmallDotShell({
           alert={activeAlert}
           currentIndex={clampedIndex}
           totalCount={alerts.length}
+          hotkeyBindings={hotkeyBindings}
+          focusReplyRequest={focusReplyRequest}
           isSubmitting={isSubmitting}
           errorMessage={errorMessage}
           onPrev={() => setCurrentIndex((idx) => Math.max(0, idx - 1))}
