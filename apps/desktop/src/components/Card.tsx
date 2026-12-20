@@ -15,6 +15,7 @@ interface CardProps {
   onReply: (reply: Reply) => void;
   onJumpToOrca: (alertId: string) => void;
   onClearError?: () => void;
+  onInteract?: () => void;
 }
 
 const BADGE_STYLES: Record<AlertKind, string> = {
@@ -37,6 +38,7 @@ export function Card({
   onReply,
   onJumpToOrca,
   onClearError,
+  onInteract,
 }: CardProps) {
   const [replyText, setReplyText] = useState('');
 
@@ -69,6 +71,7 @@ export function Card({
     <section
       data-testid="small-dot-card"
       aria-label={`${alert.source.name} Alert`}
+      onPointerDown={onInteract}
       className="w-[380px] rounded-b-2xl border border-t-0 border-zinc-800 bg-zinc-950/95 px-4 pt-3 pb-4 text-zinc-100 shadow-2xl backdrop-blur-xl transition-all duration-200 ease-out"
     >
       <header className="mb-2 flex items-center justify-between gap-2">
