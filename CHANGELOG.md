@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.1](https://github.com/d3hl/small-dot/compare/v0.1.0...v0.1.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **ci:** match checksum names to release downloads ([4deb918](https://github.com/d3hl/small-dot/commit/4deb918907c4a4cb189bd316aa1158dd80c9df3c))
+* **ci:** stage Windows installers for release upload ([2d4b9af](https://github.com/d3hl/small-dot/commit/2d4b9af2a171e30186cdc0ed9e597eddb43abc95))
+* **ci:** support rebuilding installers for an existing release tag ([eaa6a4d](https://github.com/d3hl/small-dot/commit/eaa6a4df9a9a4659fd2a8942b1c89a549fe83cab))
+
 ## 0.1.0 (2026-12-20)
 
 
