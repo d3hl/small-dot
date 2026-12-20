@@ -10,6 +10,7 @@
     "format": "prettier --ignore-unknown --write .",
     "format:check": "prettier --ignore-unknown --check .",
     "lint:rust": "cargo fmt --check && cargo clippy --all-targets -- -D warnings",
+    "plugin:release": "node scripts/release-orca-plugin.mjs",
     "prepare": "husky"
   },
   "devDependencies": {

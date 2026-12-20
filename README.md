@@ -65,7 +65,26 @@ From the Small Dot system tray menu you can:
 
 ## Connecting the Orca Plugin
 
-Small Dot ships an Orca `trusted-worker` plugin in [`packages/orca-plugin`](./packages/orca-plugin) that streams `agent.status.changed` events over WebSocket and routes **Replies** back to the agent session.
+Small Dot ships an Orca `trusted-worker` plugin in [`packages/orca-plugin`](./packages/orca-plugin) (built to [`plugins/small-dot-bridge`](./plugins/small-dot-bridge)) that streams `agent.status.changed` events over WebSocket and routes **Replies** back to the agent session.
+
+### Installing in Orca
+
+Add this repository's plugin catalog (`orca-catalog.json`) once, then install the plugin:
+
+```bash
+orca plugin catalog add d3hl/small-dot
+# re-run with the --approve <fingerprint> Orca prints
+orca plugin install d3hl.small-dot-bridge
+```
+
+> **Note:** Don't paste the bare repo URL (`https://github.com/d3hl/small-dot`) into **Install plugin → Git URL** — `orca-plugin.json` lives in `plugins/small-dot-bridge/`, not the repo root. For a direct UI install from `main`, use `https://github.com/d3hl/small-dot/tree/main/plugins/small-dot-bridge`.
+
+To publish a new plugin release after bumping `packages/orca-plugin/orca-plugin.json`:
+
+```bash
+pnpm plugin:release
+git push origin <branch>
+```
 
 Configure these plugin settings in Orca:
 
