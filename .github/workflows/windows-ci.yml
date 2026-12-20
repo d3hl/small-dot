@@ -143,11 +143,12 @@ jobs:
         with:
           name: small-dot-windows-installers
           path: dist-release
-          merge-multiple: true
 
       - name: Generate SHA256SUMS.txt
         working-directory: dist-release
         run: |
+          mv -- nsis/*.exe .
+          mv -- msi/*.msi .
           sha256sum *.exe *.msi > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
@@ -156,7 +157,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
         run: |
-          gh release upload "$TAG_NAME" \
+          gh release upload "$TAG_NAME" --repo "$GITHUB_REPOSITORY" \
             dist-release/*.exe \
             dist-release/*.msi \
             dist-release/SHA256SUMS.txt \
