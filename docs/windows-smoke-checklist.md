@@ -8,7 +8,7 @@ Terminology follows [`GLOSSARY.md`](../GLOSSARY.md) (**Dot**, **Card**, **Alert*
 
 - Download the `small-dot-windows-installers` artifact (`.exe` NSIS and `.msi` WiX) from the **Windows CI & Packaging** workflow, or build locally on Windows with `pnpm --filter @small-dot/desktop tauri build --bundles msi,nsis`.
 - Have at least one text editor or IDE open to verify focus retention, and (for multi-monitor checks) two monitors attached with distinct positions or DPI scaling.
-- Have PowerShell or `curl.exe` ready to trigger test **Alerts** against the local bridge (`http://127.0.0.1:19420/alerts` with the bearer token from tray settings, or with unauthenticated localhost enabled).
+- Have PowerShell or `curl.exe` ready to trigger test **Alerts** against the local bridge (`http://127.0.0.1:19420/alerts` with the bearer token from tray settings, or with unauthenticated localhost enabled). For end-to-end **Reply** / quick-choice resolution checks, connect a WebSocket **Source** to `ws://127.0.0.1:19420/ws` (HTTP webhook alerts have no connected Source session to acknowledge replies).
 
 ## 1. Installer & Launch
 

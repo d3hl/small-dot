@@ -8,6 +8,10 @@ interface DragSession {
   startScreenY: number;
   startWindowX: number;
   startWindowY: number;
+  startCursorY: number;
+  startScale: number;
+  startWindowWidth: number;
+  latestWindowWidth: number;
   moved: boolean;
   latestSnapped: SnappedPosition | null;
 }
@@ -55,12 +59,19 @@ export function useDotDrag(
       }
     }
 
+    const startScale = getDevicePixelRatio();
+    const clientY = Number.isFinite(event.clientY) ? event.clientY : 0;
+
     dragSessionRef.current = {
       pointerId: event.pointerId,
       startScreenX: event.screenX,
       startScreenY: event.screenY,
       startWindowX: ctx.windowX,
       startWindowY: ctx.windowY,
+      startCursorY: ctx.windowY + clientY * startScale,
+      startScale,
+      startWindowWidth: ctx.windowWidth,
+      latestWindowWidth: ctx.windowWidth,
       moved: false,
       latestSnapped: null,
     };
@@ -88,26 +99,32 @@ export function useDotDrag(
     const scale = getDevicePixelRatio();
     const dx = dxLogical * scale;
     const dy = dyLogical * scale;
+    const effectiveWindowWidth = Math.max(
+      1,
+      Math.round((session.startWindowWidth * scale) / session.startScale),
+    );
 
     const nextWindowLeft = session.startWindowX + dx;
-    const nextCenterX = nextWindowLeft + ctx.windowWidth / 2;
-    const nextTargetY = session.startWindowY + dy;
+    const nextCenterX = nextWindowLeft + effectiveWindowWidth / 2;
+    const nextTargetY = session.startCursorY + dy;
 
     const snapped = snapToTopEdge(
       nextCenterX,
       nextTargetY,
-      ctx.windowWidth,
+      effectiveWindowWidth,
       ctx.monitors,
     );
     if (!snapped) {
       return;
     }
 
+    session.latestWindowWidth = effectiveWindowWidth;
     const prev = session.latestSnapped;
     if (!prev || prev.x !== snapped.x || prev.y !== snapped.y) {
       session.latestSnapped = snapped;
       ctx.windowX = snapped.x;
       ctx.windowY = snapped.y;
+      ctx.windowWidth = effectiveWindowWidth;
       ctx.placement = snapped.placement;
       void bridge.setWindowPosition(snapped.x, snapped.y);
     }
