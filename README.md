@@ -69,37 +69,52 @@ Small Dot ships an Orca `trusted-worker` plugin in [`packages/orca-plugin`](./pa
 
 ### Installing in Orca
 
-Add this repository's plugin catalog (`orca-catalog.json`) once, then install the plugin:
+Run these commands **on the Orca host where your agent sessions run**:
 
 ```bash
 orca plugin catalog add d3hl/small-dot
 # re-run with the --approve <fingerprint> Orca prints
 orca plugin install d3hl.small-dot-bridge
+# re-run with the --approve <fingerprint> Orca prints
 ```
 
 > **Note:** Don't paste the bare repo URL (`https://github.com/d3hl/small-dot`) into **Install plugin → Git URL** — `orca-plugin.json` lives in `plugins/small-dot-bridge/`, not the repo root. For a direct UI install from `main`, use `https://github.com/d3hl/small-dot/tree/main/plugins/small-dot-bridge`.
 
-To publish a new plugin release after bumping `packages/orca-plugin/orca-plugin.json`:
+To update an installed plugin after a new release:
+
+```bash
+orca plugin update d3hl.small-dot-bridge
+```
+
+### Publishing Plugin Releases
+
+After bumping `packages/orca-plugin/orca-plugin.json` (or after `release-please` bumps it):
 
 ```bash
 pnpm plugin:release
-git push origin <branch>
+git push origin main
 ```
+
+### Configuration
 
 Configure these plugin settings in Orca:
 
-| Setting       | Description                                        | Default                       |
-| ------------- | -------------------------------------------------- | ----------------------------- |
-| `bridgeUrl`   | WebSocket URL of the Small Dot bridge              | `ws://127.0.0.1:19420/ws`     |
-| `bearerToken` | Shared bearer token from Small Dot's tray settings | _(required for non-loopback)_ |
+| Setting       | Description                                        | Default                      |
+| ------------- | -------------------------------------------------- | ---------------------------- |
+| `bridgeUrl`   | WebSocket URL of the Small Dot bridge              | `ws://127.0.0.1:19420/ws`    |
+| `bearerToken` | Shared bearer token from Small Dot's tray settings | _(always required on `/ws`)_ |
 
-On headless Orca servers where plugin settings aren't editable in the UI, the plugin falls back to environment variables (`SMALL_DOT_BRIDGE_URL`, `SMALL_DOT_BEARER_TOKEN`) or `~/.config/small-dot/bridge.json` (override with `SMALL_DOT_CONFIG_PATH` or `XDG_CONFIG_HOME`):
+On headless Orca servers (where Orca Desktop's Plugins UI only manages local plugins), the plugin falls back to environment variables (`SMALL_DOT_BRIDGE_URL`, `SMALL_DOT_BEARER_TOKEN`) or `~/.config/small-dot/bridge.json` (override with `SMALL_DOT_CONFIG_PATH` or `XDG_CONFIG_HOME`):
 
-```json
+```bash
+mkdir -p ~/.config/small-dot
+cat > ~/.config/small-dot/bridge.json <<'EOF'
 {
   "bridgeUrl": "ws://127.0.0.1:19420/ws",
   "bearerToken": "YOUR_TOKEN"
 }
+EOF
+chmod 600 ~/.config/small-dot/bridge.json
 ```
 
 ### Remote Orca hosts (Linux / macOS)
