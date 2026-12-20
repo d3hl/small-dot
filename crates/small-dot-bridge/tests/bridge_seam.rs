@@ -7,7 +7,38 @@ use small_dot_bridge::{
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::sync::broadcast;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::http::header::{HeaderValue, AUTHORIZATION};
 use tokio_tungstenite::tungstenite::Message;
+
+fn authed_client(token: &str) -> reqwest::Client {
+    let mut headers = reqwest::header::HeaderMap::new();
+    headers.insert(
+        reqwest::header::AUTHORIZATION,
+        reqwest::header::HeaderValue::from_str(&format!("Bearer {token}")).unwrap(),
+    );
+    reqwest::Client::builder()
+        .default_headers(headers)
+        .build()
+        .unwrap()
+}
+
+async fn connect_authed_ws(
+    addr: SocketAddr,
+    token: &str,
+) -> tokio_tungstenite::WebSocketStream<
+    tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
+> {
+    let mut req = format!("ws://{addr}/ws").into_client_request().unwrap();
+    req.headers_mut().insert(
+        AUTHORIZATION,
+        HeaderValue::from_str(&format!("Bearer {token}")).unwrap(),
+    );
+    let (stream, _) = tokio_tungstenite::connect_async(req)
+        .await
+        .expect("WebSocket client should connect to /ws");
+    stream
+}
 
 async fn recv_matching(
     events: &mut broadcast::Receiver<BridgeEvent>,
@@ -43,7 +74,8 @@ async fn post_alert_accepts_valid_webhook_and_emits_bridge_event() {
         .await
         .expect("bridge should start on an ephemeral port");
     let mut events = bridge.subscribe();
-    let client = reqwest::Client::new();
+    let token = bridge.bearer_token().await;
+    let client = authed_client(&token);
     let url = format!("http://{}/alerts", bridge.addr());
 
     let response = client
@@ -98,7 +130,8 @@ async fn post_alert_rejects_malformed_payloads_with_400() {
     let bridge = start_bridge(BridgeConfig::ephemeral())
         .await
         .expect("bridge should start on an ephemeral port");
-    let client = reqwest::Client::new();
+    let token = bridge.bearer_token().await;
+    let client = authed_client(&token);
     let url = format!("http://{}/alerts", bridge.addr());
 
     // Invalid JSON syntax
@@ -147,7 +180,8 @@ async fn alert_queue_prioritizes_input_needed_ahead_of_informational_alerts_newe
     let bridge = start_bridge(BridgeConfig::ephemeral())
         .await
         .expect("bridge should start on an ephemeral port");
-    let client = reqwest::Client::new();
+    let token = bridge.bearer_token().await;
+    let client = authed_client(&token);
     let url = format!("http://{}/alerts", bridge.addr());
 
     let payloads = [
@@ -196,7 +230,8 @@ async fn informational_alerts_auto_collapse_leaving_unread_cue_and_can_reexpand(
             .await
             .expect("bridge should start");
     let mut events = bridge.subscribe();
-    let client = reqwest::Client::new();
+    let token = bridge.bearer_token().await;
+    let client = authed_client(&token);
     let url = format!("http://{}/alerts", bridge.addr());
 
     let resp = client
@@ -243,7 +278,8 @@ async fn input_needed_alerts_stay_sticky_until_dismissed() {
         start_bridge(BridgeConfig::ephemeral().with_auto_collapse(Duration::from_millis(60)))
             .await
             .expect("bridge should start");
-    let client = reqwest::Client::new();
+    let token = bridge.bearer_token().await;
+    let client = authed_client(&token);
     let url = format!("http://{}/alerts", bridge.addr());
 
     // Push an informational alert and an input_needed alert
@@ -296,7 +332,8 @@ async fn ambient_dot_status_reflects_idle_working_and_unread_alert_states() {
     let bridge = start_bridge(BridgeConfig::ephemeral())
         .await
         .expect("bridge should start");
-    let client = reqwest::Client::new();
+    let token = bridge.bearer_token().await;
+    let client = authed_client(&token);
     let base = format!("http://{}", bridge.addr());
 
     // Initially idle
@@ -364,11 +401,8 @@ async fn websocket_source_pushes_alert_with_choices_and_updates_working_status()
         .await
         .expect("bridge should start on an ephemeral port");
     let mut events = bridge.subscribe();
-    let ws_url = format!("ws://{}/ws", bridge.addr());
-
-    let (mut ws_stream, _) = tokio_tungstenite::connect_async(&ws_url)
-        .await
-        .expect("WebSocket client should connect to /ws");
+    let token = bridge.bearer_token().await;
+    let mut ws_stream = connect_authed_ws(bridge.addr(), &token).await;
 
     // Source reports working status -> updates both WorkingStatus and DotStatus::Working
     ws_stream
@@ -477,11 +511,8 @@ async fn submit_reply_routes_over_websocket_and_resolves_alert_on_ack() {
         .await
         .expect("bridge should start on an ephemeral port");
     let mut events = bridge.subscribe();
-    let ws_url = format!("ws://{}/ws", bridge.addr());
-
-    let (mut ws_stream, _) = tokio_tungstenite::connect_async(&ws_url)
-        .await
-        .expect("WebSocket client should connect to /ws");
+    let token = bridge.bearer_token().await;
+    let mut ws_stream = connect_authed_ws(bridge.addr(), &token).await;
 
     ws_stream
         .send(Message::Text(
@@ -573,11 +604,8 @@ async fn submit_reply_returns_error_and_preserves_alert_when_source_disconnects_
         .await
         .expect("bridge should start on an ephemeral port");
     let mut events = bridge.subscribe();
-    let ws_url = format!("ws://{}/ws", bridge.addr());
-
-    let (mut ws_stream, _) = tokio_tungstenite::connect_async(&ws_url)
-        .await
-        .expect("WebSocket client should connect to /ws");
+    let token = bridge.bearer_token().await;
+    let mut ws_stream = connect_authed_ws(bridge.addr(), &token).await;
 
     ws_stream
         .send(Message::Text(
@@ -670,11 +698,8 @@ async fn jump_to_alert_routes_jump_request_over_websocket_and_errors_when_discon
         .await
         .expect("bridge should start on an ephemeral port");
     let mut events = bridge.subscribe();
-    let ws_url = format!("ws://{}/ws", bridge.addr());
-
-    let (mut ws_stream, _) = tokio_tungstenite::connect_async(&ws_url)
-        .await
-        .expect("WebSocket client should connect to /ws");
+    let token = bridge.bearer_token().await;
+    let mut ws_stream = connect_authed_ws(bridge.addr(), &token).await;
 
     ws_stream
         .send(Message::Text(

@@ -1,4 +1,16 @@
-import type { Alert, DotStatus, QueueState, Reply, ReplyResult, WorkingStatus } from '@small-dot/protocol';
+import type {
+  Alert,
+  BridgeSettings,
+  BridgeSettingsSaveResult,
+  BridgeSettingsUpdate,
+  DotStatus,
+  HotkeyAction,
+  HotkeyBindings,
+  QueueState,
+  Reply,
+  ReplyResult,
+  WorkingStatus,
+} from '@small-dot/protocol';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { DotPlacement, PlacementContext } from '../placement/topEdgePlacement';
@@ -26,12 +38,21 @@ export interface DesktopBridge {
   setWindowPosition(x: number, y: number): Promise<void>;
   saveDotPlacement(placement: DotPlacement): Promise<void>;
   focusOverlayWindow(): Promise<void>;
+  getBridgeSettings?(): Promise<BridgeSettings>;
+  updateBridgeSettings?(update: BridgeSettingsUpdate): Promise<BridgeSettingsSaveResult>;
+  rotateBearerToken?(): Promise<BridgeSettings>;
+  getHotkeyBindings?(): Promise<HotkeyBindings>;
+  updateHotkeyBindings?(bindings: HotkeyBindings): Promise<HotkeyBindings>;
+  syncActiveCardHotkeys?(expanded: boolean, choiceCount: number): Promise<void>;
   onAlertCreated(listener: (alert: Alert) => void): Unsubscribe;
   onAlertDismissed(listener: (alertId: string) => void): Unsubscribe;
   onCardExpanded?(listener: () => void): Unsubscribe;
   onCardCollapsed?(listener: () => void): Unsubscribe;
   onDotStatusChanged?(listener: (event: DotStatusEvent) => void): Unsubscribe;
   onWorkingStatusChanged?(listener: (status: WorkingStatus) => void): Unsubscribe;
+  onBridgeSettingsUpdated?(listener: (settings: BridgeSettings) => void): Unsubscribe;
+  onHotkeyTriggered?(listener: (action: HotkeyAction) => void): Unsubscribe;
+  onHotkeyBindingsUpdated?(listener: (bindings: HotkeyBindings) => void): Unsubscribe;
 }
 
 function subscribeEvent<T>(eventName: string, listener: (payload: T) => void): Unsubscribe {
@@ -132,6 +153,30 @@ export function createTauriBridge(): DesktopBridge {
       await invoke<void>('focus_overlay_window');
     },
 
+    async getBridgeSettings() {
+      return invoke<BridgeSettings>('get_bridge_settings');
+    },
+
+    async updateBridgeSettings(update: BridgeSettingsUpdate) {
+      return invoke<BridgeSettingsSaveResult>('update_bridge_settings', { update });
+    },
+
+    async rotateBearerToken() {
+      return invoke<BridgeSettings>('rotate_bearer_token');
+    },
+
+    async getHotkeyBindings() {
+      return invoke<HotkeyBindings>('get_hotkey_bindings');
+    },
+
+    async updateHotkeyBindings(bindings: HotkeyBindings) {
+      return invoke<HotkeyBindings>('update_hotkey_bindings', { bindings });
+    },
+
+    async syncActiveCardHotkeys(expanded: boolean, choiceCount: number) {
+      await invoke<void>('sync_active_card_hotkeys', { expanded, choiceCount });
+    },
+
     onAlertCreated(listener) {
       return subscribeEvent<Alert>('alert:created', listener);
     },
@@ -160,6 +205,18 @@ export function createTauriBridge(): DesktopBridge {
 
     onWorkingStatusChanged(listener) {
       return subscribeEvent<WorkingStatus>('agent:working', listener);
+    },
+
+    onBridgeSettingsUpdated(listener) {
+      return subscribeEvent<BridgeSettings>('settings:updated', listener);
+    },
+
+    onHotkeyTriggered(listener) {
+      return subscribeEvent<HotkeyAction>('hotkey:triggered', listener);
+    },
+
+    onHotkeyBindingsUpdated(listener) {
+      return subscribeEvent<HotkeyBindings>('hotkeys:updated', listener);
     },
   };
 }
