@@ -1,21 +1,17 @@
 # Security Policy
 
-## Supported Versions
+## Supported versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+Security fixes land on `main`. If you use an earlier commit, include its SHA
+in your report so maintainers can identify the affected code.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+## Reporting a vulnerability
 
-## Reporting a Vulnerability
+[Report a vulnerability privately through GitHub](https://github.com/d3hl/small-dot/security/advisories/new).
+Include the affected component and commit, the observed behavior, its security
+impact, and steps to reproduce it with non-sensitive test data. Keep credentials,
+private transcripts, and tenant information out of the report.
 
-Use this section to tell people how to report a vulnerability.
-
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+Use the private advisory thread for follow-up questions and to coordinate
+disclosure with the maintainers. Keep vulnerability details private while the
+report is under review.
