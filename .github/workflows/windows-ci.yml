@@ -157,8 +157,10 @@ jobs:
       - name: Generate SHA256SUMS.txt
         working-directory: dist-release
         run: |
-          mv -- nsis/*.exe .
-          mv -- msi/*.msi .
+          for installer in nsis/*.exe msi/*.msi; do
+            filename=${installer##*/}
+            mv -- "$installer" "${filename// /.}"
+          done
           sha256sum *.exe *.msi > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
