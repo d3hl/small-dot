@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/small-dot-bridge",
+    "apps/desktop/src-tauri",
+]
+default-members = [
+    "crates/small-dot-bridge",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"

@@ -1,0 +1,17 @@
+{
+  "name": "@small-dot/orca-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "orca plugin validate . --json",
+    "typecheck": "orca plugin types . && tsc -p tsconfig.json --noEmit",
+    "test": "orca plugin test ."
+  },
+  "dependencies": {
+    "@small-dot/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  }
+}

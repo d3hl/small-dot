@@ -1,0 +1,145 @@
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AlertKind {
+    InputNeeded,
+    TaskDone,
+    BotMessage,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceKind {
+    OrcaAgent,
+    OrcaBot,
+    Webhook,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Source {
+    pub id: String,
+    pub name: String,
+    pub kind: SourceKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminal_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickChoice {
+    pub id: String,
+    pub label: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Alert {
+    pub id: String,
+    pub kind: AlertKind,
+    pub source: Source,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub choices: Option<Vec<QuickChoice>>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reply {
+    pub alert_id: String,
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub choice_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum WebhookSource {
+    Name(String),
+    Structured(Source),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookAlertPayload {
+    pub kind: AlertKind,
+    pub source: WebhookSource,
+    pub message: String,
+    pub choices: Option<Vec<QuickChoice>>,
+}
+
+impl WebhookAlertPayload {
+    pub fn into_alert(self) -> Result<Alert, String> {
+        let message = self.message.trim().to_string();
+        if message.is_empty() {
+            return Err("message must not be empty".to_string());
+        }
+
+        let source = match self.source {
+            WebhookSource::Name(name) => {
+                let trimmed = name.trim().to_string();
+                if trimmed.is_empty() {
+                    return Err("source must not be empty".to_string());
+                }
+                Source {
+                    id: format!("webhook:{}", trimmed.to_lowercase().replace(' ', "-")),
+                    name: trimmed,
+                    kind: SourceKind::Webhook,
+                    workspace_id: None,
+                    terminal_id: None,
+                    session_id: None,
+                }
+            }
+            WebhookSource::Structured(mut src) => {
+                src.id = src.id.trim().to_string();
+                src.name = src.name.trim().to_string();
+                if src.id.is_empty() || src.name.is_empty() {
+                    return Err("source.id and source.name must not be empty".to_string());
+                }
+                src
+            }
+        };
+
+        let choices = match self.choices {
+            Some(list) => {
+                if list.len() > 4 {
+                    return Err("choices must contain at most 4 options".to_string());
+                }
+                let mut normalized = Vec::with_capacity(list.len());
+                for choice in list {
+                    let id = choice.id.trim().to_string();
+                    let label = choice.label.trim().to_string();
+                    let value = choice.value.trim().to_string();
+                    if id.is_empty() || label.is_empty() || value.is_empty() {
+                        return Err("each choice must have non-empty id, label, and value".to_string());
+                    }
+                    normalized.push(QuickChoice { id, label, value });
+                }
+                if normalized.is_empty() {
+                    None
+                } else {
+                    Some(normalized)
+                }
+            }
+            None => None,
+        };
+
+        Ok(Alert {
+            id: Uuid::new_v4().to_string(),
+            kind: self.kind,
+            source,
+            message,
+            choices,
+            created_at: Utc::now().to_rfc3339(),
+        })
+    }
+}
