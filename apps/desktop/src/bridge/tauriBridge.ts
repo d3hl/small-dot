@@ -1,14 +1,48 @@
-import type { Alert } from '@small-dot/protocol';
+import type { Alert, DotStatus, QueueState } from '@small-dot/protocol';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
 export type Unsubscribe = () => void;
 
+export interface DotStatusEvent {
+  status: DotStatus;
+  unreadCount: number;
+  workingCount: number;
+}
+
 export interface DesktopBridge {
   getActiveAlerts(): Promise<Alert[]>;
+  getQueueState?(): Promise<QueueState>;
   dismissAlert(alertId: string): Promise<void>;
+  expandCard?(): Promise<void>;
+  collapseCard?(): Promise<void>;
   onAlertCreated(listener: (alert: Alert) => void): Unsubscribe;
   onAlertDismissed(listener: (alertId: string) => void): Unsubscribe;
+  onCardExpanded?(listener: () => void): Unsubscribe;
+  onCardCollapsed?(listener: () => void): Unsubscribe;
+  onDotStatusChanged?(listener: (event: DotStatusEvent) => void): Unsubscribe;
+}
+
+function subscribeEvent<T>(eventName: string, listener: (payload: T) => void): Unsubscribe {
+  let active = true;
+  let unlisten: Unsubscribe | undefined;
+
+  void listen<T>(eventName, (event) => {
+    if (active) {
+      listener(event.payload);
+    }
+  }).then((fn) => {
+    if (active) {
+      unlisten = fn;
+    } else {
+      fn();
+    }
+  });
+
+  return () => {
+    active = false;
+    unlisten?.();
+  };
 }
 
 export function createTauriBridge(): DesktopBridge {
@@ -17,52 +51,46 @@ export function createTauriBridge(): DesktopBridge {
       return invoke<Alert[]>('get_active_alerts');
     },
 
+    async getQueueState() {
+      return invoke<QueueState>('get_queue_state');
+    },
+
     async dismissAlert(alertId: string) {
       await invoke<boolean>('dismiss_alert', { alertId });
     },
 
+    async expandCard() {
+      await invoke<boolean>('expand_card');
+    },
+
+    async collapseCard() {
+      await invoke<boolean>('collapse_card');
+    },
+
     onAlertCreated(listener) {
-      let active = true;
-      let unlisten: Unsubscribe | undefined;
-
-      void listen<Alert>('alert:created', (event) => {
-        if (active) {
-          listener(event.payload);
-        }
-      }).then((fn) => {
-        if (active) {
-          unlisten = fn;
-        } else {
-          fn();
-        }
-      });
-
-      return () => {
-        active = false;
-        unlisten?.();
-      };
+      return subscribeEvent<Alert>('alert:created', listener);
     },
 
     onAlertDismissed(listener) {
-      let active = true;
-      let unlisten: Unsubscribe | undefined;
-
-      void listen<{ alertId: string }>('alert:dismissed', (event) => {
-        if (active) {
-          listener(event.payload.alertId);
-        }
-      }).then((fn) => {
-        if (active) {
-          unlisten = fn;
-        } else {
-          fn();
-        }
+      return subscribeEvent<{ alertId: string }>('alert:dismissed', (payload) => {
+        listener(payload.alertId);
       });
+    },
 
-      return () => {
-        active = false;
-        unlisten?.();
-      };
+    onCardExpanded(listener) {
+      return subscribeEvent<unknown>('card:expanded', () => {
+        listener();
+      });
+    },
+
+    onCardCollapsed(listener) {
+      return subscribeEvent<unknown>('card:collapsed', () => {
+        listener();
+      });
+    },
+
+    onDotStatusChanged(listener) {
+      return subscribeEvent<DotStatusEvent>('dot:status-changed', listener);
     },
   };
 }

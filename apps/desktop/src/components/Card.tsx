@@ -2,6 +2,10 @@ import { ALERT_KIND_LABELS, type Alert, type AlertKind } from '@small-dot/protoc
 
 interface CardProps {
   alert: Alert;
+  currentIndex: number;
+  totalCount: number;
+  onPrev: () => void;
+  onNext: () => void;
   onDismiss: (alertId: string) => void;
 }
 
@@ -17,7 +21,14 @@ const DOT_STYLES: Record<AlertKind, string> = {
   bot_message: 'bg-sky-400',
 };
 
-export function Card({ alert, onDismiss }: CardProps) {
+export function Card({
+  alert,
+  currentIndex,
+  totalCount,
+  onPrev,
+  onNext,
+  onDismiss,
+}: CardProps) {
   return (
     <section
       data-testid="small-dot-card"
@@ -37,14 +48,45 @@ export function Card({ alert, onDismiss }: CardProps) {
           </span>
         </div>
 
-        <button
-          type="button"
-          aria-label="Dismiss Alert"
-          onClick={() => onDismiss(alert.id)}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-600"
-        >
-          ×
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {totalCount > 1 && (
+            <div
+              data-testid="alert-pager"
+              className="mr-1 flex items-center gap-0.5 rounded-md bg-zinc-900/90 px-1 py-0.5 text-[11px] font-medium text-zinc-300 ring-1 ring-zinc-800"
+            >
+              <button
+                type="button"
+                aria-label="Previous Alert"
+                disabled={currentIndex <= 0}
+                onClick={onPrev}
+                className="flex h-5 w-5 items-center justify-center rounded text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                ‹
+              </button>
+              <span className="min-w-[2.25rem] text-center tabular-nums">
+                {currentIndex + 1} / {totalCount}
+              </span>
+              <button
+                type="button"
+                aria-label="Next Alert"
+                disabled={currentIndex >= totalCount - 1}
+                onClick={onNext}
+                className="flex h-5 w-5 items-center justify-center rounded text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                ›
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            aria-label="Dismiss Alert"
+            onClick={() => onDismiss(alert.id)}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-600"
+          >
+            ×
+          </button>
+        </div>
       </header>
 
       <p className="text-sm leading-relaxed text-zinc-200">{alert.message}</p>

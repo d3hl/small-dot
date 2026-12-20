@@ -87,3 +87,39 @@ export const ALERT_KIND_LABELS: Record<AlertKind, string> = {
   task_done: 'Task done',
   bot_message: 'Bot message',
 };
+
+export const DEFAULT_AUTO_COLLAPSE_MS = 8_000;
+
+export const dotStatusSchema = z.enum(['idle', 'working', 'unread_alert']);
+export type DotStatus = z.infer<typeof dotStatusSchema>;
+
+export const queueStateSchema = z.object({
+  alerts: z.array(alertSchema),
+  expanded: z.boolean(),
+  dotStatus: dotStatusSchema,
+  workingCount: z.number().int().nonnegative(),
+});
+export type QueueState = z.infer<typeof queueStateSchema>;
+
+export function isStickyAlertKind(kind: AlertKind): boolean {
+  return kind === 'input_needed';
+}
+
+export function alertKindPriority(kind: AlertKind): number {
+  return kind === 'input_needed' ? 0 : 1;
+}
+
+export function sortAlertsByPriority(alerts: readonly Alert[]): Alert[] {
+  return [...alerts].sort((a, b) => {
+    const priorityDiff = alertKindPriority(a.kind) - alertKindPriority(b.kind);
+    if (priorityDiff !== 0) {
+      return priorityDiff;
+    }
+    const timeA = Date.parse(a.createdAt);
+    const timeB = Date.parse(b.createdAt);
+    if (!Number.isNaN(timeA) && !Number.isNaN(timeB) && timeA !== timeB) {
+      return timeB - timeA;
+    }
+    return 0;
+  });
+}

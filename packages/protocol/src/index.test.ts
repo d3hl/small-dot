@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_AUTO_COLLAPSE_MS,
   alertKindSchema,
   alertSchema,
+  dotStatusSchema,
+  isStickyAlertKind,
+  queueStateSchema,
   replySchema,
+  sortAlertsByPriority,
   webhookAlertPayloadSchema,
   wsEnvelopeSchema,
+  type Alert,
 } from './index.js';
 
 describe('@small-dot/protocol', () => {
@@ -66,5 +72,53 @@ describe('@small-dot/protocol', () => {
       reply,
     });
     expect(frame.type).toBe('reply.send');
+  });
+
+  it('orders Alerts with input_needed ahead of task_done and bot_message, newest-first within the same priority', () => {
+    const makeAlert = (id: string, kind: Alert['kind'], createdAt: string): Alert => ({
+      id,
+      kind,
+      source: { id: `src-${id}`, name: `Source ${id}`, kind: 'webhook' },
+      message: `Message ${id}`,
+      createdAt,
+    });
+
+    const unsorted: Alert[] = [
+      makeAlert('bot-old', 'bot_message', '2026-12-20T08:00:01Z'),
+      makeAlert('done-mid', 'task_done', '2026-12-20T08:00:02Z'),
+      makeAlert('input-old', 'input_needed', '2026-12-20T08:00:03Z'),
+      makeAlert('bot-new', 'bot_message', '2026-12-20T08:00:04Z'),
+      makeAlert('input-new', 'input_needed', '2026-12-20T08:00:05Z'),
+    ];
+
+    const sorted = sortAlertsByPriority(unsorted);
+    expect(sorted.map((a) => a.id)).toEqual([
+      'input-new',
+      'input-old',
+      'bot-new',
+      'done-mid',
+      'bot-old',
+    ]);
+  });
+
+  it('distinguishes sticky vs auto-collapsing Alert Kinds and validates DotStatus & QueueState', () => {
+    expect(DEFAULT_AUTO_COLLAPSE_MS).toBe(8_000);
+    expect(isStickyAlertKind('input_needed')).toBe(true);
+    expect(isStickyAlertKind('task_done')).toBe(false);
+    expect(isStickyAlertKind('bot_message')).toBe(false);
+
+    expect(dotStatusSchema.parse('idle')).toBe('idle');
+    expect(dotStatusSchema.parse('working')).toBe('working');
+    expect(dotStatusSchema.parse('unread_alert')).toBe('unread_alert');
+    expect(dotStatusSchema.safeParse('busy').success).toBe(false);
+
+    const state = queueStateSchema.parse({
+      alerts: [],
+      expanded: false,
+      dotStatus: 'working',
+      workingCount: 2,
+    });
+    expect(state.dotStatus).toBe('working');
+    expect(state.workingCount).toBe(2);
   });
 });
