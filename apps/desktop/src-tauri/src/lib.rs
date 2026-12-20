@@ -2,12 +2,15 @@ mod win32_overlay;
 
 use serde::Serialize;
 use small_dot_bridge::{
-    restore_placement, start_bridge, Alert, BridgeConfig, BridgeEvent, BridgeHandle, DotPlacement,
-    DotStatus, HotkeyAction, HotkeyBindings, HotkeyManager, HotkeyRegistrar, HotkeyStore,
-    MonitorBounds, PlacementStore, QueueState, Reply, WorkingStatus,
+    restore_placement, start_bridge, Alert, BridgeConfig, BridgeEvent, BridgeHandle,
+    BridgeSettings, BridgeSettingsUpdate, DotPlacement, DotStatus, HotkeyAction, HotkeyBindings,
+    HotkeyManager, HotkeyRegistrar, HotkeyStore, MonitorBounds, PlacementStore, QueueState, Reply,
+    SettingsStore, WorkingStatus,
 };
 use std::sync::{Arc, Mutex};
-use tauri::{Emitter, Manager, Monitor, State, WebviewWindow};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{Emitter, Manager, Monitor, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 struct TauriHotkeyRegistrar {
@@ -61,6 +64,13 @@ struct DotStatusChangedPayload {
     status: DotStatus,
     unread_count: usize,
     working_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BridgeSettingsSaveResult {
+    settings: BridgeSettings,
+    restart_required: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -236,6 +246,88 @@ async fn focus_overlay_window(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn open_settings_window(app: &tauri::AppHandle) {
+    if let Some(existing) = app.get_webview_window("settings") {
+        let _ = existing.unminimize();
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        return;
+    }
+
+    let _ = WebviewWindowBuilder::new(
+        app,
+        "settings",
+        WebviewUrl::App("index.html#settings".into()),
+    )
+    .title("Small Dot — Settings")
+    .inner_size(540.0, 680.0)
+    .min_inner_size(460.0, 520.0)
+    .resizable(true)
+    .center()
+    .build();
+}
+
+fn setup_system_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let settings_item = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&settings_item, &quit_item])?;
+
+    let mut builder = TrayIconBuilder::with_id("small-dot-tray")
+        .menu(&menu)
+        .tooltip("Small Dot")
+        .show_menu_on_left_click(true)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "settings" => {
+                open_settings_window(app);
+            }
+            "quit" => {
+                app.exit(0);
+            }
+            _ => {}
+        });
+
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+
+    builder.build(app)?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_bridge_settings(
+    state: State<'_, AppBridgeState>,
+) -> Result<BridgeSettings, String> {
+    Ok(state.handle.settings().await)
+}
+
+#[tauri::command]
+async fn update_bridge_settings(
+    app: tauri::AppHandle,
+    state: State<'_, AppBridgeState>,
+    update: BridgeSettingsUpdate,
+) -> Result<BridgeSettingsSaveResult, String> {
+    let updated = state.handle.update_settings(update).await?;
+    let active_addr = state.handle.addr();
+    let target_addr = updated.socket_addr()?;
+    let restart_required = active_addr != target_addr;
+    let _ = app.emit("settings:updated", &updated);
+    Ok(BridgeSettingsSaveResult {
+        settings: updated,
+        restart_required,
+    })
+}
+
+#[tauri::command]
+async fn rotate_bearer_token(
+    app: tauri::AppHandle,
+    state: State<'_, AppBridgeState>,
+) -> Result<BridgeSettings, String> {
+    let updated = state.handle.rotate_bearer_token().await?;
+    let _ = app.emit("settings:updated", &updated);
+    Ok(updated)
+}
+
 #[tauri::command]
 async fn get_hotkey_bindings(state: State<'_, AppBridgeState>) -> Result<HotkeyBindings, String> {
     let manager = state
@@ -284,15 +376,22 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
-            let handle = tauri::async_runtime::block_on(start_bridge(BridgeConfig::default()))
-                .map_err(|err| Box::new(err) as Box<dyn std::error::Error>)?;
-            let shared_handle = Arc::new(handle);
-            let mut events = shared_handle.subscribe();
-
             let config_dir = app
                 .path()
                 .app_config_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("small-dot"));
+            let settings_store = SettingsStore::new(config_dir.join("settings.json"));
+            let settings = settings_store
+                .load_or_create()
+                .map_err(|err| Box::new(err) as Box<dyn std::error::Error>)?;
+            let bridge_config = BridgeConfig::from_settings(settings, Some(settings_store))
+                .unwrap_or_else(|_| BridgeConfig::default());
+
+            let handle = tauri::async_runtime::block_on(start_bridge(bridge_config))
+                .map_err(|err| Box::new(err) as Box<dyn std::error::Error>)?;
+            let shared_handle = Arc::new(handle);
+            let mut events = shared_handle.subscribe();
+
             let placement_store = PlacementStore::new(config_dir.join("placement.json"));
             let hotkey_store = HotkeyStore::new(config_dir.join("hotkeys.json"));
 
@@ -308,6 +407,7 @@ pub fn run() {
             let shared_hotkeys = Arc::new(Mutex::new(hotkey_manager));
 
             initialize_overlay_window(app.handle(), &placement_store);
+            setup_system_tray(app)?;
 
             app.manage(AppBridgeState {
                 handle: Arc::clone(&shared_handle),
@@ -392,6 +492,9 @@ pub fn run() {
             set_window_position,
             save_dot_placement,
             focus_overlay_window,
+            get_bridge_settings,
+            update_bridge_settings,
+            rotate_bearer_token,
             get_hotkey_bindings,
             update_hotkey_bindings,
             sync_active_card_hotkeys

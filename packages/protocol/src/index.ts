@@ -150,6 +150,234 @@ export const hotkeyActionSchema = z.discriminatedUnion('type', [
 ]);
 export type HotkeyAction = z.infer<typeof hotkeyActionSchema>;
 
+export const DEFAULT_BRIDGE_HOST = '127.0.0.1';
+export const DEFAULT_BRIDGE_PORT = 19420;
+
+export const bridgeSettingsSchema = z.object({
+  bindHost: nonEmptyTrimmedString,
+  port: z.number().int().min(1).max(65535),
+  bearerToken: nonEmptyTrimmedString,
+  allowUnauthenticatedLocalhost: z.boolean(),
+});
+export type BridgeSettings = z.infer<typeof bridgeSettingsSchema>;
+
+export const bridgeSettingsUpdateSchema = z.object({
+  bindHost: nonEmptyTrimmedString,
+  port: z.number().int().min(1).max(65535),
+  allowUnauthenticatedLocalhost: z.boolean(),
+});
+export type BridgeSettingsUpdate = z.infer<typeof bridgeSettingsUpdateSchema>;
+
+export const bridgeSettingsSaveResultSchema = z.object({
+  settings: bridgeSettingsSchema,
+  restartRequired: z.boolean(),
+});
+export type BridgeSettingsSaveResult = z.infer<typeof bridgeSettingsSaveResultSchema>;
+
+function isValidIpv4(value: string): boolean {
+  const parts = value.split('.');
+  if (parts.length !== 4) {
+    return false;
+  }
+  return parts.every((part) => {
+    if (!/^\d{1,3}$/.test(part)) {
+      return false;
+    }
+    const n = Number(part);
+    return n >= 0 && n <= 255;
+  });
+}
+
+function isValidIpv6(value: string): boolean {
+  if (!value.includes(':') || !/^[0-9a-fA-F:]+$/.test(value)) {
+    return false;
+  }
+  const doubleColons = value.split('::');
+  if (doubleColons.length > 2) {
+    return false;
+  }
+  const groups = value.split(':').filter((part) => part.length > 0);
+  if (doubleColons.length === 1 && groups.length !== 8) {
+    return false;
+  }
+  if (doubleColons.length === 2 && groups.length > 7) {
+    return false;
+  }
+  return groups.every((group) => group.length >= 1 && group.length <= 4);
+}
+
+export function validateBindHost(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return 'Bind address must not be empty';
+  }
+  if (trimmed.toLowerCase() === 'localhost') {
+    return null;
+  }
+  if (isValidIpv4(trimmed) || isValidIpv6(trimmed)) {
+    return null;
+  }
+  return 'Enter a valid IPv4/IPv6 address (e.g. 127.0.0.1, 0.0.0.0, or Tailscale IP)';
+}
+
+export function validatePort(port: number): string | null {
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    return 'Port must be an integer between 1 and 65535';
+  }
+  return null;
+}
+
+const MODIFIER_ORDER: Record<string, [number, string]> = {
+  ctrl: [0, 'Ctrl'],
+  control: [0, 'Ctrl'],
+  cmdorctrl: [0, 'Ctrl'],
+  commandorcontrol: [0, 'Ctrl'],
+  alt: [1, 'Alt'],
+  option: [1, 'Alt'],
+  shift: [2, 'Shift'],
+  super: [3, 'Super'],
+  meta: [3, 'Super'],
+  win: [3, 'Super'],
+  cmd: [3, 'Super'],
+  command: [3, 'Super'],
+};
+
+const NAMED_KEYS: Record<string, string> = {
+  space: 'Space',
+  enter: 'Enter',
+  return: 'Enter',
+  esc: 'Escape',
+  escape: 'Escape',
+  tab: 'Tab',
+  backspace: 'Backspace',
+  delete: 'Delete',
+  del: 'Delete',
+  insert: 'Insert',
+  ins: 'Insert',
+  home: 'Home',
+  end: 'End',
+  pageup: 'PageUp',
+  pgup: 'PageUp',
+  pagedown: 'PageDown',
+  pgdn: 'PageDown',
+  up: 'Up',
+  arrowup: 'Up',
+  down: 'Down',
+  arrowdown: 'Down',
+  left: 'Left',
+  arrowleft: 'Left',
+  right: 'Right',
+  arrowright: 'Right',
+};
+
+function normalizeKeyToken(token: string): string | null {
+  const trimmed = token.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (trimmed.length === 1 && /^[a-zA-Z0-9]$/.test(trimmed)) {
+    return trimmed.toUpperCase();
+  }
+  const lower = trimmed.toLowerCase();
+  const fMatch = /^f(\d{1,2})$/.exec(lower);
+  if (fMatch) {
+    const num = Number(fMatch[1]);
+    if (num >= 1 && num <= 24) {
+      return `F${num}`;
+    }
+  }
+  return NAMED_KEYS[lower] ?? null;
+}
+
+export type AcceleratorValidationResult =
+  | { ok: true; normalized: string }
+  | { ok: false; error: string };
+
+export function normalizeHotkeyAccelerator(raw: string): AcceleratorValidationResult {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'Hotkey must not be empty' };
+  }
+
+  const modifiers = new Map<number, string>();
+  let key: string | null = null;
+
+  for (const part of trimmed.split('+')) {
+    const token = part.trim();
+    if (!token) {
+      return { ok: false, error: 'Hotkey contains an empty token' };
+    }
+    const mod = MODIFIER_ORDER[token.toLowerCase()];
+    if (mod) {
+      if (modifiers.has(mod[0])) {
+        return { ok: false, error: `Duplicate modifier ${mod[1]}` };
+      }
+      modifiers.set(mod[0], mod[1]);
+      continue;
+    }
+    const normalizedKey = normalizeKeyToken(token);
+    if (normalizedKey) {
+      if (key !== null) {
+        return { ok: false, error: 'Hotkey must contain exactly one non-modifier key' };
+      }
+      key = normalizedKey;
+      continue;
+    }
+    return { ok: false, error: `Unsupported key or modifier '${token}'` };
+  }
+
+  if (modifiers.size === 0) {
+    return { ok: false, error: 'Include at least one modifier (Ctrl, Alt, Shift, or Super)' };
+  }
+  if (!key) {
+    return { ok: false, error: 'Include a non-modifier key' };
+  }
+
+  const orderedModifiers = [...modifiers.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([, label]) => label);
+  return { ok: true, normalized: [...orderedModifiers, key].join('+') };
+}
+
+export type HotkeyFieldKey =
+  | 'quickChoices.0'
+  | 'quickChoices.1'
+  | 'quickChoices.2'
+  | 'quickChoices.3'
+  | 'dismiss'
+  | 'focusReply';
+
+export type HotkeyValidationErrors = Partial<Record<HotkeyFieldKey, string>>;
+
+export function validateHotkeyBindings(bindings: HotkeyBindings): HotkeyValidationErrors {
+  const errors: HotkeyValidationErrors = {};
+  const entries: Array<[HotkeyFieldKey, string]> = [
+    ['quickChoices.0', bindings.quickChoices[0]],
+    ['quickChoices.1', bindings.quickChoices[1]],
+    ['quickChoices.2', bindings.quickChoices[2]],
+    ['quickChoices.3', bindings.quickChoices[3]],
+    ['dismiss', bindings.dismiss],
+    ['focusReply', bindings.focusReply],
+  ];
+
+  const seen = new Map<string, HotkeyFieldKey>();
+  for (const [field, raw] of entries) {
+    const result = normalizeHotkeyAccelerator(raw);
+    if (!result.ok) {
+      errors[field] = result.error;
+      continue;
+    }
+    const existing = seen.get(result.normalized);
+    if (existing) {
+      errors[field] = `Duplicate hotkey binding (${result.normalized})`;
+    } else {
+      seen.set(result.normalized, field);
+    }
+  }
+
+  return errors;
+}
+
 export function isStickyAlertKind(kind: AlertKind): boolean {
   return kind === 'input_needed';
 }
